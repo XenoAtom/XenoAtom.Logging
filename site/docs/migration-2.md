@@ -21,6 +21,15 @@ everywhere: event id, attachment, properties, message.
 
 The compiler reports the calls to change. Calls with named arguments do not change.
 
+**Markup methods work as the plain ones.** `InfoMarkup($"...")` and the others now evaluate their values only if the message is
+logged, format them with the invariant culture and never throw because of a value. What can need a change:
+
+- The attachment comes before the properties: `logger.InfoMarkup(properties, attachment, "text")` becomes
+  `logger.InfoMarkup(attachment, properties, "text")`.
+- The message parameter is named `msg` instead of `markupMessage`.
+- A value of any type is not accepted any more, only strings and types that implement `ISpanFormattable`. Call `ToString()` on the others.
+- `LogMarkup` logs nothing for `LogLevel.All` and `LogLevel.None`, instead of throwing.
+
 **`[LogMethod]` adds its parameters as properties.** Set `CaptureParameters = false` on the attribute to keep the previous
 behavior. See [Source-generated Logging](source-generator.md).
 

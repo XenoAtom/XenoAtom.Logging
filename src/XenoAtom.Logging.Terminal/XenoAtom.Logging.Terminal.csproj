@@ -43,4 +43,16 @@
     <!-- uncomment if there is something to change in XenoAtom.Terminal -->
     <!--<ProjectReference Include="..\..\..\XenoAtom.Terminal\src\XenoAtom.Terminal\XenoAtom.Terminal.csproj" />-->
   </ItemGroup>
+
+  <ItemGroup>
+    <None Update="LoggerMarkupExtensions.gen.tt">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>LoggerMarkupExtensions.gen.cs</LastGenOutput>
+    </None>
+    <Compile Update="LoggerMarkupExtensions.gen.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>LoggerMarkupExtensions.gen.tt</DependentUpon>
+    </Compile>
+  </ItemGroup>
 </Project>

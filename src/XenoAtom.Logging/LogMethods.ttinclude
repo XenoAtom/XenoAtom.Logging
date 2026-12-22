@@ -1,0 +1,138 @@
+<#
+// The log methods and their interpolated string handlers. Logger.gen.tt includes this file for plain messages, and
+// LoggerMarkupExtensions.gen.tt of XenoAtom.Logging.Terminal for messages with markup: they set isMarkup first.
+var message = isMarkup ? "markup message" : "message";
+#>
+partial class <#= isMarkup ? "LoggerMarkupExtensions" : "Logger" #>
+{
+<#
+// An empty name stands for the methods with a level parameter
+var logTypes = new string[] { "Trace", "Debug", "Info", "Warn", "Error", "Fatal", "" };
+foreach (var logType in logTypes) {
+    var hasLevel = logType == "";
+    var handlerName = logType + (isMarkup ? "Markup" : "") + "InterpolatedLogMessage";
+    var level = hasLevel ? "level" : "LogLevel." + logType;
+#>
+
+    /// <summary>
+<# if (hasLevel) { #>
+    /// Interpolated string handler for a <#= message #> at any <see cref="LogLevel"/>.
+<# } else { #>
+    /// Interpolated string handler for a <#= message #> with <see cref="LogLevel.<#= logType #>"/> level.
+<# } #>
+    /// </summary>
+<# if (isMarkup) { #>
+    /// <remarks>The literal parts contain markup. Markup tags in the values are escaped.</remarks>
+<# } #>
+    [InterpolatedStringHandler]
+    [SuppressMessage("ReSharper", "UnusedMember.Global")]
+    public ref struct <#= handlerName #>
+    {
+        internal LogMessageBuilder Builder;
+<# for (var i = 0; i < 8; i++) {
+    var hasEventId = (i & 4) != 0;
+    var hasAttachment = (i & 2) != 0;
+    var hasProperties = (i & 1) != 0;
+#>
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="<#= handlerName #>"/> struct.
+        /// </summary>
+        public <#= handlerName #>(int literalLength, int formattedCount, Logger logger<#= hasLevel ? ", LogLevel level" : "" #><#= hasEventId ? ", LogEventId eventId" : "" #><#= hasAttachment ? ", object? attachment" : "" #><#= hasProperties ? ", LogProperties properties" : "" #>, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, <#= level #>, <#= hasEventId ? "eventId" : "default" #>, <#= hasAttachment ? "attachment" : "null" #>, <#= hasProperties ? "in properties" : "default" #>, null, <#= isMarkup ? "true" : "false" #>, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
+<# } #>
+
+        /// <summary>
+        /// Appends a literal span of chars to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
+
+        /// <summary>
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
+        /// </summary>
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
+
+        /// <summary>
+        /// Appends a literal string to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
+<# foreach (var (type, summary) in new (string, string)[] {
+    ("string?", "a string"),
+    ("ReadOnlySpan<char>", "a span of chars"),
+    ("ReadOnlySpan<byte>", "a span of UTF-8 bytes"),
+    ("bool", "a boolean"),
+    ("bool?", "a nullable boolean"),
+    ("T", "a value"),
+    ("T?", "a nullable value"),
+    ("ISpanFormattable?", "an object that formats itself without allocating a string") }) {
+    var isGeneric = type.StartsWith("T");
+#>
+
+        /// <summary>
+        /// Appends <#= summary #> to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+<# if (type == "string?") { #>
+        [OverloadResolutionPriority(1)]
+<# } #>
+        public readonly void AppendFormatted<#= isGeneric ? "<T>" : "" #>(<#= type #> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)<#= isGeneric ? " where T : unmanaged, ISpanFormattable" : "" #>
+            => Builder.AppendFormatted(value, alignment, format, name);
+<# } #>
+    }
+<# } #>
+}
+
+partial class <#= isMarkup ? "LoggerMarkupExtensions" : "LoggerExtensions" #>
+{
+<# foreach (var logType in logTypes) {
+    var hasLevel = logType == "";
+    var methodName = (hasLevel ? "Log" : logType) + (isMarkup ? "Markup" : "");
+    var handlerName = (isMarkup ? "" : "Logger.") + logType + (isMarkup ? "Markup" : "") + "InterpolatedLogMessage";
+    var level = hasLevel ? "level" : "LogLevel." + logType;
+    var levelParameter = hasLevel ? ", LogLevel level" : "";
+    foreach (var isInterpolated in new bool[] { false, true }) {
+    for (var i = 0; i < 8; i++) {
+        var hasEventId = (i & 4) != 0;
+        var hasAttachment = (i & 2) != 0;
+        var hasProperties = (i & 1) != 0;
+        var parameters = levelParameter + (hasEventId ? ", LogEventId eventId" : "") + (hasAttachment ? ", object? attachment" : "") + (hasProperties ? ", LogProperties properties" : "");
+        var handlerArguments = "\"logger\"" + (hasLevel ? ", \"level\"" : "") + (hasEventId ? ", \"eventId\"" : "") + (hasAttachment ? ", \"attachment\"" : "") + (hasProperties ? ", \"properties\"" : "");
+#>
+
+    /// <summary>
+<# if (hasLevel) { #>
+    /// Logs a <#= message #> with a level.
+<# } else { #>
+    /// Logs a <#= message #> with <see cref="LogLevel.<#= logType #>"/> level.
+<# } #>
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+<# if (hasLevel) { #>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+<# } if (hasEventId) { #>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+<# } if (hasAttachment) { #>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+<# } if (hasProperties) { #>
+    /// <param name="properties">Structured properties associated with the message.</param>
+<# } if (isInterpolated) { #>
+    /// <param name="msg">The interpolated <#= message #>.<#= isMarkup ? " Markup tags in the values are escaped." : "" #></param>
+    public static void <#= methodName #>(this Logger logger<#= parameters #>, [InterpolatedStringHandlerArgument(<#= handlerArguments #>)] ref <#= handlerName #> msg)
+        => msg.Builder.Log();
+<# } else { #>
+    /// <param name="msg">The <#= message #>.</param>
+    public static void <#= methodName #>(this Logger logger<#= parameters #>, string msg)
+    {
+        if (!logger.IsEnabled(<#= level #>)) return;
+        logger.LogText(<#= level #>, <#= hasEventId ? "eventId" : "default" #>, <#= hasAttachment ? "attachment" : "null" #>, <#= hasProperties ? "in properties" : "default" #>, msg, isMarkup: <#= isMarkup ? "true" : "false" #>);
+    }
+<# } } } } #>
+}

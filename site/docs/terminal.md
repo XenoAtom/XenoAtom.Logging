@@ -134,6 +134,10 @@ logger.InfoMarkup($"User input: {userInput}");
 
 The rendered text includes the literal `[red]not a tag[/]` value instead of interpreting it as markup tags.
 
+These methods take the same arguments as the plain ones, in the same order: event id, attachment, properties, message. They also
+have the same guarantees: a value that cannot be formatted never throws into your code, and values are evaluated only if the message
+is logged.
+
 ## Visual attachments
 
 `TerminalLogWriter` renders `Visual` attachments (from `XenoAtom.Terminal.UI`) after the formatted message line:

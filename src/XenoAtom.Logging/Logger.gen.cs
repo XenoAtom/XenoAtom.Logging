@@ -12,7 +12,7 @@ partial class Logger
 {
 
     /// <summary>
-    /// Interpolated string handler for <see cref="LogLevel.Trace"/> log level.
+    /// Interpolated string handler for a message with <see cref="LogLevel.Trace"/> level.
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
@@ -171,7 +171,7 @@ partial class Logger
     }
 
     /// <summary>
-    /// Interpolated string handler for <see cref="LogLevel.Debug"/> log level.
+    /// Interpolated string handler for a message with <see cref="LogLevel.Debug"/> level.
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
@@ -330,7 +330,7 @@ partial class Logger
     }
 
     /// <summary>
-    /// Interpolated string handler for <see cref="LogLevel.Info"/> log level.
+    /// Interpolated string handler for a message with <see cref="LogLevel.Info"/> level.
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
@@ -489,7 +489,7 @@ partial class Logger
     }
 
     /// <summary>
-    /// Interpolated string handler for <see cref="LogLevel.Warn"/> log level.
+    /// Interpolated string handler for a message with <see cref="LogLevel.Warn"/> level.
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
@@ -648,7 +648,7 @@ partial class Logger
     }
 
     /// <summary>
-    /// Interpolated string handler for <see cref="LogLevel.Error"/> log level.
+    /// Interpolated string handler for a message with <see cref="LogLevel.Error"/> level.
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
@@ -807,7 +807,7 @@ partial class Logger
     }
 
     /// <summary>
-    /// Interpolated string handler for <see cref="LogLevel.Fatal"/> log level.
+    /// Interpolated string handler for a message with <see cref="LogLevel.Fatal"/> level.
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
@@ -1132,7 +1132,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1144,7 +1144,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1156,7 +1156,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1169,7 +1169,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1181,7 +1181,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1194,7 +1194,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1207,7 +1207,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1221,7 +1221,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
@@ -1232,7 +1232,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1241,7 +1241,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1250,7 +1250,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1260,7 +1260,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1269,7 +1269,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1279,7 +1279,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1289,7 +1289,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1300,7 +1300,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Trace(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1308,7 +1308,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1320,7 +1320,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1332,7 +1332,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1345,7 +1345,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1357,7 +1357,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1370,7 +1370,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1383,7 +1383,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1397,7 +1397,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
@@ -1408,7 +1408,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1417,7 +1417,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1426,7 +1426,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1436,7 +1436,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1445,7 +1445,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1455,7 +1455,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1465,7 +1465,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1476,7 +1476,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Debug(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1484,7 +1484,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Info"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1496,7 +1496,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1508,7 +1508,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1521,7 +1521,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1533,7 +1533,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, LogEventId eventId, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1546,7 +1546,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1559,7 +1559,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1573,7 +1573,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Info(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
@@ -1584,7 +1584,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Info"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1593,7 +1593,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1602,7 +1602,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1612,7 +1612,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1621,7 +1621,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1631,7 +1631,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1641,7 +1641,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1652,7 +1652,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Info(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1660,7 +1660,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1672,7 +1672,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1684,7 +1684,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1697,7 +1697,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1709,7 +1709,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1722,7 +1722,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1735,7 +1735,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1749,7 +1749,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
@@ -1760,7 +1760,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1769,7 +1769,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1778,7 +1778,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1788,7 +1788,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1797,7 +1797,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1807,7 +1807,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1817,7 +1817,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1828,7 +1828,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Warn(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1836,7 +1836,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Error"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1848,7 +1848,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1860,7 +1860,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1873,7 +1873,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1885,7 +1885,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, LogEventId eventId, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1898,7 +1898,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1911,7 +1911,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1925,7 +1925,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Error(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
@@ -1936,7 +1936,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Error"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1945,7 +1945,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1954,7 +1954,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1964,7 +1964,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1973,7 +1973,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1983,7 +1983,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -1993,7 +1993,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2004,7 +2004,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Error(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2012,7 +2012,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2024,7 +2024,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2036,7 +2036,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2049,7 +2049,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2061,7 +2061,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2074,7 +2074,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2087,7 +2087,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2101,7 +2101,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
@@ -2112,7 +2112,7 @@ partial class LoggerExtensions
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2121,7 +2121,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2130,7 +2130,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2140,7 +2140,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2149,7 +2149,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2159,7 +2159,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2169,7 +2169,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2180,7 +2180,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2189,7 +2189,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2202,7 +2202,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2215,7 +2215,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, object? attachment, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2229,7 +2229,7 @@ partial class LoggerExtensions
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2242,7 +2242,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2256,7 +2256,7 @@ partial class LoggerExtensions
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2270,7 +2270,7 @@ partial class LoggerExtensions
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2285,7 +2285,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The log message.</param>
+    /// <param name="msg">The message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(level)) return;
@@ -2297,7 +2297,7 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, [InterpolatedStringHandlerArgument("logger", "level")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2307,7 +2307,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "properties")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2317,7 +2317,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, object? attachment, [InterpolatedStringHandlerArgument("logger", "level", "attachment")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2328,7 +2328,7 @@ partial class LoggerExtensions
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "attachment", "properties")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2338,7 +2338,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "level", "eventId")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2349,7 +2349,7 @@ partial class LoggerExtensions
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "eventId", "properties")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2360,7 +2360,7 @@ partial class LoggerExtensions
     /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "level", "eventId", "attachment")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 
@@ -2372,7 +2372,7 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
+    /// <param name="msg">The interpolated message.</param>
     public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "eventId", "attachment", "properties")] ref Logger.InterpolatedLogMessage msg)
         => msg.Builder.Log();
 }
