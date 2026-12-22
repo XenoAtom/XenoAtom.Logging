@@ -16,10 +16,11 @@ dotnet add package XenoAtom.Logging
 
 Includes:
 
-- `LogManager`, `Logger`, `LogProperties`, scopes
+- `LogManager`, `Logger`, `LogMessageBuilder`, `LogProperties`, scopes
 - Sync/async processors
 - Built-in formatters
-- Stream/file/json writers
+- Stream, file, JSON, memory and async writers
+- `LogRecord`, to store messages or send them to another process
 - Embedded source generators/analyzers (`[LogMethod]`, `[LogMethodMarkup]`, `[LogFormatter]`)
 
 ## Terminal sink

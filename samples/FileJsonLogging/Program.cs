@@ -59,7 +59,7 @@ using (var requestScope = new LogProperties
 using (logger.BeginScope(requestScope))
 {
     logger.Debug("Loading account");
-    logger.Info($"Fetched account {77} in {12.34}ms");
+    AppLogs.AccountFetched(logger, 77, 12.34);
 
     using var queryProperties = new LogProperties
     {
@@ -85,3 +85,10 @@ catch (Exception exception)
 
 logger.Warn("Shutting down");
 LogManager.Shutdown();
+
+internal static partial class AppLogs
+{
+    // The parameters are also written as typed properties in the JSON file
+    [LogMethod(LogLevel.Info, "Fetched account {accountId} in {durationMs}ms")]
+    public static partial void AccountFetched(Logger logger, int accountId, double durationMs);
+}

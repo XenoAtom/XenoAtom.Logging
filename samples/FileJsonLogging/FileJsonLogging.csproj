@@ -9,5 +9,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\XenoAtom.Logging\XenoAtom.Logging.csproj" />
+    <ProjectReference Include="..\..\src\XenoAtom.Logging.Generators\XenoAtom.Logging.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

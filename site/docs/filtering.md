@@ -77,6 +77,7 @@ used by any logger is then flushed and disposed.
 ## 5. Common patterns
 
 - Route errors from all categories to a durable file writer.
+- Give a slow writer its own queue with [`AsyncLogWriter`](memory-async-writers.md), so that it does not delay the others.
 - Route high-volume categories to JSON only.
 - Keep terminal output concise with `MinimumLevel = LogLevel.Info`.
 - Apply reject filters to suppress known noisy categories.

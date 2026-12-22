@@ -27,6 +27,12 @@ Replace `win-x64` with your runtime identifier.
 - Keep custom formatters span-based (`TryFormat`) to avoid trimming surprises around serializer/runtime helpers.
 - If your sink depends on external libraries, validate their trimming/AOT compatibility separately.
 
+## Memory
+
+Logging allocates only to reach its working size: a message object is created when none is free, then used again. In asynchronous mode,
+the number of objects grows up to the most messages that waited in the queue at the same time, which `AsyncLogMessageQueueCapacity`
+limits. After that, log calls allocate nothing.
+
 ## Validation checklist
 
 - Build and publish with `PublishAot=true`.

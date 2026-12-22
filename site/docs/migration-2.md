@@ -40,6 +40,9 @@ behavior. See [Source-generated Logging](source-generator.md).
 
 The text of a date in a property is now in the ISO 8601 format.
 
+When `FileLogWriter` cannot archive its file, it reports the error and continues to write to the same file. In 1.x, the message was lost.
+With a custom `ArchiveFileNameFormatter`, see the [names that retention recognizes](file-writer.md#rolling-and-retention).
+
 ## Scopes
 
 A scope that ends before an inner one is removed as soon as the inner one ends. In 1.x it stayed active until it was disposed again.

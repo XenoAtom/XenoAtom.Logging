@@ -38,7 +38,8 @@ dotnet run --project samples/HelloLogControl/HelloLogControl.csproj -c Release
 - text logging with `FileLogWriter`
 - JSON lines logging with `JsonFileLogWriter`
 - rolling and retention options
-- structured properties, scopes, event IDs, and exception logging
+- typed properties, scopes, event IDs, and exception logging
+- a `[LogMethod]` whose parameters are properties
 
 Run it from the repository root:
 
