@@ -5,29 +5,45 @@
 namespace XenoAtom.Logging;
 
 /// <summary>
-/// Represents a logical logging scope.
+/// The scopes that were active when a message was logged, from the outermost to the innermost.
 /// </summary>
 public readonly ref struct LogScope
 {
-    private readonly LogScopeSnapshot? _snapshot;
+    private readonly LogScopeNode? _node;
 
-    internal LogScope(LogScopeSnapshot snapshot)
+    internal LogScope(LogScopeNode? node)
     {
-        _snapshot = snapshot;
+        _node = node;
     }
 
     /// <summary>
     /// Gets an empty scope.
     /// </summary>
-    public static LogScope Empty => new(LogScopeSnapshot.Empty);
+    public static LogScope Empty => default;
 
     /// <summary>
     /// Gets the number of active nested scopes.
     /// </summary>
-    public int Count => _snapshot?.Count ?? 0;
+    public int Count => _node?.Depth ?? 0;
 
     /// <summary>
     /// Gets the properties for a nested scope by index.
     /// </summary>
-    public LogPropertiesReader this[int index] => new((_snapshot ?? LogScopeSnapshot.Empty)[index]);
+    /// <param name="index">The index of the scope. Zero is the outermost scope.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not the index of a scope.</exception>
+    public LogPropertiesReader this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+            var node = _node!;
+            while (node.Depth > index + 1)
+            {
+                node = node.Parent!;
+            }
+
+            return node.Properties;
+        }
+    }
 }

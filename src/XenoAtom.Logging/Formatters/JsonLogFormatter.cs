@@ -28,6 +28,8 @@ public sealed record class JsonLogFormatter : LogFormatter
     private readonly bool _includeException;
     private readonly bool _includeProperties;
     private readonly bool _includeScopes;
+    private readonly bool _includeMessageTemplate;
+    private readonly bool _useTypedPropertyValues;
     private readonly bool _useNestedEventObject;
 
     private readonly string _timestampField;
@@ -39,6 +41,7 @@ public sealed record class JsonLogFormatter : LogFormatter
     private readonly string _eventIdField;
     private readonly string _eventNameField;
     private readonly string _exceptionField;
+    private readonly string _messageTemplateField;
     private readonly string _propertiesField;
     private readonly string _scopesField;
     private readonly string _propertyNameField;
@@ -77,6 +80,9 @@ public sealed record class JsonLogFormatter : LogFormatter
         _includeException = options.IncludeException;
         _includeProperties = options.IncludeProperties;
         _includeScopes = options.IncludeScopes;
+        _includeMessageTemplate = options.IncludeMessageTemplate;
+        // The labels of ECS are keywords, which are always strings
+        _useTypedPropertyValues = options.UseTypedPropertyValues && _schemaProfile == JsonLogSchemaProfile.Default;
 
         if (_schemaProfile == JsonLogSchemaProfile.Default)
         {
@@ -90,6 +96,7 @@ public sealed record class JsonLogFormatter : LogFormatter
             _eventIdField = ApplyNamingPolicy("id");
             _eventNameField = ApplyNamingPolicy("name");
             _exceptionField = ApplyNamingPolicy("exception");
+            _messageTemplateField = ApplyNamingPolicy("messageTemplate");
             _propertiesField = ApplyNamingPolicy("properties");
             _scopesField = ApplyNamingPolicy("scopes");
             _propertyNameField = ApplyNamingPolicy("name");
@@ -107,6 +114,7 @@ public sealed record class JsonLogFormatter : LogFormatter
             _eventIdField = "event.code";
             _eventNameField = "event.action";
             _exceptionField = "error.stack_trace";
+            _messageTemplateField = "xeno.message_template";
             _propertiesField = "labels";
             _scopesField = "xeno.scopes";
             _propertyNameField = "name";
@@ -158,6 +166,16 @@ public sealed record class JsonLogFormatter : LogFormatter
     /// </summary>
     public bool IncludeScopes => _includeScopes;
 
+    /// <summary>
+    /// Gets a value indicating whether the template of messages is included.
+    /// </summary>
+    public bool IncludeMessageTemplate => _includeMessageTemplate;
+
+    /// <summary>
+    /// Gets a value indicating whether numbers, booleans and null values of properties are written as such instead of strings.
+    /// </summary>
+    public bool UseTypedPropertyValues => _useTypedPropertyValues;
+
     /// <inheritdoc />
     public override bool TryFormat(LogMessage logMessage, Span<char> destination, out int charsWritten, ref LogMessageFormatSegments segments)
     {
@@ -185,7 +203,7 @@ public sealed record class JsonLogFormatter : LogFormatter
             return false;
         }
 
-        if (!TryWriteStringField(_loggerField, logMessage.Logger.Name, destination, ref position, ref hasField))
+        if (!TryWriteStringField(_loggerField, logMessage.LoggerName, destination, ref position, ref hasField))
         {
             return false;
         }
@@ -196,7 +214,7 @@ public sealed record class JsonLogFormatter : LogFormatter
         }
 
         if (_includeThreadId &&
-            !TryWriteNumberField(_threadIdField, logMessage.Thread.ManagedThreadId, destination, ref position, ref hasField))
+            !TryWriteNumberField(_threadIdField, logMessage.ThreadId, destination, ref position, ref hasField))
         {
             return false;
         }
@@ -251,9 +269,15 @@ public sealed record class JsonLogFormatter : LogFormatter
             }
         }
 
-        if (_includeException && logMessage.Exception is not null)
+        if (_includeMessageTemplate && logMessage.MessageTemplate is { } messageTemplate &&
+            !TryWriteStringField(_messageTemplateField, messageTemplate, destination, ref position, ref hasField))
         {
-            if (!TryWriteStringField(_exceptionField, logMessage.Exception.ToString(), destination, ref position, ref hasField))
+            return false;
+        }
+
+        if (_includeException && logMessage.ExceptionText is { } exceptionText)
+        {
+            if (!TryWriteStringField(_exceptionField, exceptionText, destination, ref position, ref hasField))
             {
                 return false;
             }
@@ -289,7 +313,7 @@ public sealed record class JsonLogFormatter : LogFormatter
         return true;
     }
 
-    private static bool TryWriteScopesField(string name, string propertyNameField, string propertyValueField, LogScope scope, Span<char> destination, ref int position, ref bool hasField)
+    private bool TryWriteScopesField(string name, string propertyNameField, string propertyValueField, LogScope scope, Span<char> destination, ref int position, ref bool hasField)
     {
         if (!TryWriteFieldName(name, destination, ref position, ref hasField))
         {
@@ -317,7 +341,7 @@ public sealed record class JsonLogFormatter : LogFormatter
         return TryAppend(']', destination, ref position);
     }
 
-    private static bool TryWritePropertiesField(string name, string propertyNameField, string propertyValueField, LogPropertiesReader properties, Span<char> destination, ref int position, ref bool hasField)
+    private bool TryWritePropertiesField(string name, string propertyNameField, string propertyValueField, LogPropertiesReader properties, Span<char> destination, ref int position, ref bool hasField)
     {
         if (!TryWriteFieldName(name, destination, ref position, ref hasField))
         {
@@ -327,7 +351,7 @@ public sealed record class JsonLogFormatter : LogFormatter
         return TryWritePropertyArray(properties, propertyNameField, propertyValueField, destination, ref position);
     }
 
-    private static bool TryWritePropertyArray(LogPropertiesReader properties, string propertyNameField, string propertyValueField, Span<char> destination, ref int position)
+    private bool TryWritePropertyArray(LogPropertiesReader properties, string propertyNameField, string propertyValueField, Span<char> destination, ref int position)
     {
         if (!TryAppend('[', destination, ref position))
         {
@@ -353,7 +377,8 @@ public sealed record class JsonLogFormatter : LogFormatter
                 return false;
             }
 
-            if (!TryWriteStringField(propertyValueField, property.Value, destination, ref position, ref hasPropertyField))
+            if (!TryWriteFieldName(propertyValueField, destination, ref position, ref hasPropertyField) ||
+                !TryWritePropertyValue(property, destination, ref position))
             {
                 return false;
             }
@@ -367,6 +392,28 @@ public sealed record class JsonLogFormatter : LogFormatter
         }
 
         return TryAppend(']', destination, ref position);
+    }
+
+    private bool TryWritePropertyValue(LogProperty property, Span<char> destination, ref int position)
+    {
+        if (_useTypedPropertyValues)
+        {
+            var value = property.Value;
+            switch (property.Kind)
+            {
+                case LogPropertyKind.Null:
+                    return TryAppend("null", destination, ref position);
+                case LogPropertyKind.Boolean:
+                    return TryAppend(value.Length == bool.TrueString.Length ? "true" : "false", destination, ref position);
+                case LogPropertyKind.Integer:
+                case LogPropertyKind.Decimal:
+                // JSON has no NaN nor infinity: these stay strings
+                case LogPropertyKind.FloatingPoint when char.IsAsciiDigit(value[^1]):
+                    return TryAppend(value, destination, ref position);
+            }
+        }
+
+        return TryWriteEscapedString(property.Value, destination, ref position);
     }
 
     private bool TryWriteMessageField(LogMessage logMessage, Span<char> destination, ref int position, ref bool hasField)

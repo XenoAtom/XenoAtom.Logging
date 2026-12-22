@@ -48,7 +48,7 @@ using (var startupProperties = new LogProperties
     ("Instance", 1)
 })
 {
-    logger.Info(new LogEventId(100, "Startup"), "Service started", startupProperties);
+    logger.Info(new LogEventId(100, "Startup"), startupProperties, "Service started");
 }
 
 using (var requestScope = new LogProperties
@@ -66,7 +66,7 @@ using (logger.BeginScope(requestScope))
         ("Sql", "SELECT * FROM account WHERE id = @id"),
         ("Rows", 1)
     };
-    logger.Trace("Database query completed", queryProperties);
+    logger.Trace(queryProperties, "Database query completed");
 }
 
 try
@@ -80,7 +80,7 @@ catch (Exception exception)
         ("Operation", "Transfer"),
         ("Amount", 42.50m)
     };
-    logger.Error(new LogEventId(5001, "TransferFailed"), exception, "Operation failed", errorProperties);
+    logger.Error(new LogEventId(5001, "TransferFailed"), exception, errorProperties, "Operation failed");
 }
 
 logger.Warn("Shutting down");

@@ -36,7 +36,7 @@ public class JsonLogFormatterTests
         var messageProperties = new LogProperties { ("User", "Ada"), ("Input", "\"quoted\"\nline") };
         using (logger.BeginScope(scopeProperties))
         {
-            logger.Error(new LogEventId(10, "Failure"), new InvalidOperationException("boom"), "Hello \"json\"", messageProperties);
+            logger.Error(new LogEventId(10, "Failure"), new InvalidOperationException("boom"), messageProperties, "Hello \"json\"");
         }
 
         Assert.AreEqual(1, writer.Messages.Count);
@@ -62,7 +62,50 @@ public class JsonLogFormatterTests
         Assert.AreEqual(1, scopes.GetArrayLength());
         Assert.AreEqual(1, scopes[0].GetArrayLength());
         Assert.AreEqual("RequestId", scopes[0][0].GetProperty("name").GetString());
-        Assert.AreEqual("123", scopes[0][0].GetProperty("value").GetString());
+        Assert.AreEqual(123, scopes[0][0].GetProperty("value").GetInt32());
+    }
+
+    [TestMethod]
+    [DataRow(true, """[1,-2.5,1.25,1E+300,"NaN","-Infinity",true,false,null,"text","null","2026-12-22"]""")]
+    [DataRow(false, """["1","-2.5","1.25","1E\u002B300","NaN","-Infinity","True","False","null","text","null","2026-12-22"]""")]
+    public void JsonLogFormatter_WritesTypedPropertyValues(bool useTypedPropertyValues, string expectedValues)
+    {
+        var writer = new JsonCaptureWriter(new JsonLogFormatter(new JsonLogFormatterOptions { UseTypedPropertyValues = useTypedPropertyValues }));
+        LogManager.Initialize(CreateConfig(writer));
+        using var properties = new LogProperties
+        {
+            ("a", 1), ("b", -2.5m), ("c", 1.25), ("d", 1e300), ("e", double.NaN), ("f", double.NegativeInfinity), ("g", true), ("h", false),
+            ("i", (string?)null), ("j", "text"), ("k", "null"), ("l", new DateOnly(2026, 12, 22)),
+        };
+
+        LogManager.GetLogger("Tests.Json.Typed").Info(properties, "typed");
+
+        using var document = JsonDocument.Parse(writer.Messages[0]);
+        using var expected = JsonDocument.Parse(expectedValues);
+        var values = document.RootElement.GetProperty("properties").EnumerateArray().Select(static x => x.GetProperty("value")).ToArray();
+        Assert.AreEqual(expected.RootElement.GetArrayLength(), values.Length);
+        for (var i = 0; i < values.Length; i++)
+        {
+            Assert.IsTrue(JsonElement.DeepEquals(expected.RootElement[i], values[i]), $"{i}: {values[i].GetRawText()}");
+        }
+    }
+
+    [TestMethod]
+    public void JsonLogFormatter_WritesMessageTemplate_WhenEnabled()
+    {
+        var writer = new JsonCaptureWriter(new JsonLogFormatter(new JsonLogFormatterOptions { IncludeMessageTemplate = true }));
+        LogManager.Initialize(CreateConfig(writer));
+        var logger = LogManager.GetLogger("Tests.Json.Template");
+
+        logger.Info("without");
+        var builder = new LogMessageBuilder(logger, LogLevel.Info, default, null, "User {id}");
+        builder.AppendLiteral("User 1");
+        builder.Log();
+
+        using var without = JsonDocument.Parse(writer.Messages[0]);
+        using var with = JsonDocument.Parse(writer.Messages[1]);
+        Assert.IsFalse(without.RootElement.TryGetProperty("messageTemplate", out _));
+        Assert.AreEqual("User {id}", with.RootElement.GetProperty("messageTemplate").GetString());
     }
 
     [TestMethod]
@@ -76,7 +119,7 @@ public class JsonLogFormatterTests
 
         using (logger.BeginScope(new LogProperties { ("RequestId", 99) }))
         {
-            logger.Info("minimal", properties);
+            logger.Info(properties, "minimal");
         }
 
         Assert.AreEqual(1, writer.Messages.Count);
@@ -125,7 +168,7 @@ public class JsonLogFormatterTests
 
         LogManager.Initialize(config);
         var logger = LogManager.GetLogger("Tests.Json.Ecs");
-        logger.Error(new LogEventId(7, "UserEvent"), new InvalidOperationException("boom"), "ecs-message", new LogProperties { ("User", "Ada") });
+        logger.Error(new LogEventId(7, "UserEvent"), new InvalidOperationException("boom"), new LogProperties { ("User", "Ada") }, "ecs-message");
 
         Assert.AreEqual(1, writer.Messages.Count);
         using var document = JsonDocument.Parse(writer.Messages[0]);

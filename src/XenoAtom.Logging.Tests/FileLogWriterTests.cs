@@ -232,7 +232,7 @@ public class FileLogWriterTests
 
         var logger = LogManager.GetLogger("Tests.File.Json");
         var properties = new LogProperties { ("UserId", 42), ("Name", "Ada") };
-        logger.Info(new LogEventId(7, "UserEvent"), "structured message", properties);
+        logger.Info(new LogEventId(7, "UserEvent"), properties, "structured message");
         LogManager.Shutdown();
 
         var lines = File.ReadAllLines(filePath);
@@ -265,7 +265,7 @@ public class FileLogWriterTests
 
         LogManager.Initialize(CreateConfig(writer));
         var logger = LogManager.GetLogger("Tests.File.Json.Options");
-        logger.Info(new LogEventId(12, "SnakeEvent"), "snake-message", new LogProperties { ("UserId", 42) });
+        logger.Info(new LogEventId(12, "SnakeEvent"), new LogProperties { ("UserId", 42) }, "snake-message");
         LogManager.Shutdown();
 
         var lines = File.ReadAllLines(filePath);

@@ -64,7 +64,7 @@ internal static class LogMethodUtilities
         var current = typeSymbol;
         while (current is not null)
         {
-            if (current.ToDisplayString() == "System.Exception")
+            if (current.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString() == "System.Exception")
             {
                 return true;
             }
@@ -73,6 +73,19 @@ internal static class LogMethodUtilities
         }
 
         return false;
+    }
+
+    public static bool CapturesParameters(AttributeData attribute)
+    {
+        foreach (var namedArgument in attribute.NamedArguments)
+        {
+            if (namedArgument.Key == "CaptureParameters")
+            {
+                return namedArgument.Value.Value is not false;
+            }
+        }
+
+        return true;
     }
 
     public static bool IsAllocationFriendlyType(ITypeSymbol typeSymbol, Compilation compilation)

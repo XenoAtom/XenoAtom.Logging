@@ -761,7 +761,7 @@ public sealed class LogFormatterGenerator : IIncrementalGenerator
             source.Append(fields[i] switch
             {
                 FormatterFieldKind.EventId => "!logMessage.EventId.IsEmpty",
-                FormatterFieldKind.Exception => "logMessage.Exception is not null",
+                FormatterFieldKind.Exception => "logMessage.ExceptionText is not null",
                 FormatterFieldKind.Scope => "logMessage.Scope.Count > 0",
                 FormatterFieldKind.Properties => "logMessage.Properties.Count > 0",
                 FormatterFieldKind.Text => "!logMessage.Text.IsEmpty",
@@ -794,7 +794,7 @@ public sealed class LogFormatterGenerator : IIncrementalGenerator
                 break;
             case FormatterFieldKind.LoggerName:
                 AppendIndent(source, indent);
-                source.AppendLine("if (!TryAppend(logMessage.Logger.Name.AsSpan(), destination, ref position)) return false;");
+                source.AppendLine("if (!TryAppend(logMessage.LoggerName, destination, ref position)) return false;");
                 break;
             case FormatterFieldKind.EventId:
                 AppendIndent(source, indent);
@@ -806,11 +806,11 @@ public sealed class LogFormatterGenerator : IIncrementalGenerator
                 break;
             case FormatterFieldKind.Exception:
                 AppendIndent(source, indent);
-                source.Append("if (!TryWriteException(logMessage.Exception, ").Append(fieldItem.Mode.ToString()).AppendLine(", destination, ref position)) return false;");
+                source.Append("if (!TryWriteException(logMessage, ").Append(fieldItem.Mode.ToString()).AppendLine(", destination, ref position)) return false;");
                 break;
             case FormatterFieldKind.Thread:
                 AppendIndent(source, indent);
-                source.Append("if (!TryWriteThread(logMessage.Thread, ").Append(fieldItem.Mode.ToString()).AppendLine(", destination, ref position)) return false;");
+                source.Append("if (!TryWriteThread(logMessage, ").Append(fieldItem.Mode.ToString()).AppendLine(", destination, ref position)) return false;");
                 break;
             case FormatterFieldKind.SequenceId:
                 AppendIndent(source, indent);
@@ -1033,21 +1033,21 @@ public sealed class LogFormatterGenerator : IIncrementalGenerator
 
         source.AppendLine();
         AppendIndent(source, indent);
-        source.AppendLine("private static bool TryWriteException(global::System.Exception? exception, int mode, global::System.Span<char> destination, ref int position)");
+        source.AppendLine("private static bool TryWriteException(global::XenoAtom.Logging.LogMessage logMessage, int mode, global::System.Span<char> destination, ref int position)");
         AppendIndent(source, indent);
         source.AppendLine("{");
         AppendIndent(source, indent + 4);
-        source.AppendLine("if (exception is null) return true;");
+        source.AppendLine("var exception = logMessage.Exception;");
         AppendIndent(source, indent + 4);
         source.AppendLine("switch (mode)");
         AppendIndent(source, indent + 4);
         source.AppendLine("{");
         AppendIndent(source, indent + 8);
-        source.AppendLine("case 1: return TryAppend(exception.Message.AsSpan(), destination, ref position);");
+        source.AppendLine("case 1 when exception is not null: return TryAppendString(exception.Message, destination, ref position);");
         AppendIndent(source, indent + 8);
-        source.AppendLine("case 2: return TryAppendString(exception.GetType().FullName, destination, ref position);");
+        source.AppendLine("case 2 when exception is not null: return TryAppendString(exception.GetType().FullName, destination, ref position);");
         AppendIndent(source, indent + 8);
-        source.AppendLine("default: return TryAppend(exception.ToString().AsSpan(), destination, ref position);");
+        source.AppendLine("default: return TryAppendString(logMessage.ExceptionText, destination, ref position);");
         AppendIndent(source, indent + 4);
         source.AppendLine("}");
         AppendIndent(source, indent);
@@ -1055,13 +1055,13 @@ public sealed class LogFormatterGenerator : IIncrementalGenerator
 
         source.AppendLine();
         AppendIndent(source, indent);
-        source.AppendLine("private static bool TryWriteThread(global::System.Threading.Thread thread, int mode, global::System.Span<char> destination, ref int position)");
+        source.AppendLine("private static bool TryWriteThread(global::XenoAtom.Logging.LogMessage logMessage, int mode, global::System.Span<char> destination, ref int position)");
         AppendIndent(source, indent);
         source.AppendLine("{");
         AppendIndent(source, indent + 4);
-        source.AppendLine("if (mode == 1) return TryAppendString(thread.Name, destination, ref position);");
+        source.AppendLine("if (mode == 1) return TryAppend(logMessage.ThreadName, destination, ref position);");
         AppendIndent(source, indent + 4);
-        source.AppendLine("if (!thread.ManagedThreadId.TryFormat(destination.Slice(position), out var charsWritten)) return false;");
+        source.AppendLine("if (!logMessage.ThreadId.TryFormat(destination.Slice(position), out var charsWritten)) return false;");
         AppendIndent(source, indent + 4);
         source.AppendLine("position += charsWritten;");
         AppendIndent(source, indent + 4);

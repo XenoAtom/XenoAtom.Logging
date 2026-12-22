@@ -41,7 +41,7 @@ using (var startupProperties = new LogProperties
     ("Instance", 1),
 })
 {
-    logger.Info("Booting service", startupProperties);
+    logger.Info(startupProperties, "Booting service");
 }
 
 using (var requestScope = new LogProperties
@@ -56,7 +56,7 @@ using (logger.BeginScope(requestScope))
 
     using var queryProperties = new LogProperties();
     queryProperties.Add("sql", "SELECT * FROM customers WHERE active = 1");
-    logger.Trace("Preparing query", queryProperties);
+    logger.Trace(queryProperties, "Preparing query");
 }
 
 try

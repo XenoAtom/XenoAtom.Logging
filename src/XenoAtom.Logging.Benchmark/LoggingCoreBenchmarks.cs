@@ -19,7 +19,7 @@ public class LoggingCoreSyncBenchmarks
     private LogBeginScope _scope;
     private int _value = 1357;
 
-    [GlobalSetup(Targets = [nameof(Disabled), nameof(Text), nameof(Interpolated), nameof(Properties), nameof(Generated)])]
+    [GlobalSetup(Targets = [nameof(Disabled), nameof(Text), nameof(Interpolated), nameof(Properties), nameof(BeginScope), nameof(Generated)])]
     public void Setup() => Initialize(writerCount: 1);
 
     [GlobalSetup(Target = nameof(ThreeWriters))]
@@ -56,7 +56,21 @@ public class LoggingCoreSyncBenchmarks
 
     [Benchmark]
     [BenchmarkCategory("CoreSync")]
-    public void Properties() => _logger.Info(new LogProperties { ("orderId", _value), ("user", "anna") }, "Order processed");
+    public void Properties()
+    {
+        using var properties = new LogProperties { ("orderId", _value), ("user", "anna") };
+        _logger.Info(properties, "Order processed");
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("CoreSync")]
+    public void BeginScope()
+    {
+        using var properties = new LogProperties { ("orderId", _value), ("user", "anna") };
+        using (_logger.BeginScope(properties))
+        {
+        }
+    }
 
     [Benchmark]
     [BenchmarkCategory("CoreSync")]

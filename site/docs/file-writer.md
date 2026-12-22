@@ -111,7 +111,9 @@ var writer = new JsonFileLogWriter(
 - `timestamp`, `level`, `logger`, `message`, `threadId`
 - `eventId` (`id`, `name`) when present
 - `exception` when present
-- `properties` and `scopes` arrays (unless disabled in custom formatter usage)
+- `properties` and `scopes` arrays (unless disabled in custom formatter usage). Values that are numbers, booleans or null are
+  written as such, and others as strings. Set `UseTypedPropertyValues = false` to have strings only
+- `messageTemplate` for messages of `[LogMethod]` methods, when `IncludeMessageTemplate` is set
 
 By default, JSON lines are terminated with `\n` (JSONL-friendly), independent of platform newline conventions.
 
@@ -133,7 +135,8 @@ var writer = new JsonFileLogWriter(
     });
 ```
 
-`FieldNamingPolicy` applies only to `JsonLogSchemaProfile.Default`. ECS output uses fixed field names.
+`FieldNamingPolicy` applies only to `JsonLogSchemaProfile.Default`. ECS output uses fixed field names, and always writes the
+values of properties as strings.
 
 ## Advanced formatter customization
 

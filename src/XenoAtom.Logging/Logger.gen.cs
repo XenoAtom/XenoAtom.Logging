@@ -16,220 +16,150 @@ partial class Logger
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
-    public readonly ref struct TraceInterpolatedLogMessage
+    public ref struct TraceInterpolatedLogMessage
     {
-        internal readonly InterpolatedLogMessageInternal Internal;
+        internal LogMessageBuilder Builder;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, logger, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, default, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, logger, properties, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, default, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, eventId, logger, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, default, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, eventId, logger, properties, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, default, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, attachment, logger, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, eventId, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, attachment, logger, properties, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, eventId, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, eventId, attachment, logger, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, eventId, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TraceInterpolatedLogMessage"/> struct.
         /// </summary>
-        public TraceInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Trace, literalLength, formattedCount, eventId, attachment, logger, properties, out enabled);
+        public TraceInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Trace, eventId, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<char> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a literal span of chars to the interpolated log message.
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<byte> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
         /// Appends a literal string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral([ConstantExpected] string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s, int alignment)
-            => Internal.AppendFormatted(s, alignment);
+        public readonly void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a span of UTF-8 bytes to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted(ReadOnlySpan<byte> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a boolean to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted<T>(T value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a nullable value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted<T>(T? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
+        /// Appends an object that formats itself without allocating a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value)
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-            
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
+        public readonly void AppendFormatted(ISpanFormattable? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
     }
 
     /// <summary>
@@ -237,220 +167,150 @@ partial class Logger
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
-    public readonly ref struct DebugInterpolatedLogMessage
+    public ref struct DebugInterpolatedLogMessage
     {
-        internal readonly InterpolatedLogMessageInternal Internal;
+        internal LogMessageBuilder Builder;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, logger, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, default, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, logger, properties, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, default, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, eventId, logger, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, default, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, eventId, logger, properties, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, default, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, attachment, logger, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, eventId, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, attachment, logger, properties, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, eventId, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, eventId, attachment, logger, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, eventId, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DebugInterpolatedLogMessage"/> struct.
         /// </summary>
-        public DebugInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Debug, literalLength, formattedCount, eventId, attachment, logger, properties, out enabled);
+        public DebugInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Debug, eventId, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<char> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a literal span of chars to the interpolated log message.
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<byte> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
         /// Appends a literal string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral([ConstantExpected] string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s, int alignment)
-            => Internal.AppendFormatted(s, alignment);
+        public readonly void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a span of UTF-8 bytes to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted(ReadOnlySpan<byte> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a boolean to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted<T>(T value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a nullable value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted<T>(T? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
+        /// Appends an object that formats itself without allocating a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value)
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-            
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
+        public readonly void AppendFormatted(ISpanFormattable? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
     }
 
     /// <summary>
@@ -458,220 +318,150 @@ partial class Logger
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
-    public readonly ref struct InfoInterpolatedLogMessage
+    public ref struct InfoInterpolatedLogMessage
     {
-        internal readonly InterpolatedLogMessageInternal Internal;
+        internal LogMessageBuilder Builder;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, logger, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, default, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, logger, properties, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, default, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, eventId, logger, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, default, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, eventId, logger, properties, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, default, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, attachment, logger, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, eventId, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, attachment, logger, properties, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, eventId, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, eventId, attachment, logger, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, eventId, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="InfoInterpolatedLogMessage"/> struct.
         /// </summary>
-        public InfoInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Info, literalLength, formattedCount, eventId, attachment, logger, properties, out enabled);
+        public InfoInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Info, eventId, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<char> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a literal span of chars to the interpolated log message.
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<byte> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
         /// Appends a literal string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral([ConstantExpected] string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s, int alignment)
-            => Internal.AppendFormatted(s, alignment);
+        public readonly void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a span of UTF-8 bytes to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted(ReadOnlySpan<byte> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a boolean to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted<T>(T value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a nullable value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted<T>(T? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
+        /// Appends an object that formats itself without allocating a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value)
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-            
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
+        public readonly void AppendFormatted(ISpanFormattable? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
     }
 
     /// <summary>
@@ -679,220 +469,150 @@ partial class Logger
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
-    public readonly ref struct WarnInterpolatedLogMessage
+    public ref struct WarnInterpolatedLogMessage
     {
-        internal readonly InterpolatedLogMessageInternal Internal;
+        internal LogMessageBuilder Builder;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, logger, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, default, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, logger, properties, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, default, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, eventId, logger, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, default, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, eventId, logger, properties, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, default, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, attachment, logger, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, eventId, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, attachment, logger, properties, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, eventId, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, eventId, attachment, logger, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, eventId, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WarnInterpolatedLogMessage"/> struct.
         /// </summary>
-        public WarnInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Warn, literalLength, formattedCount, eventId, attachment, logger, properties, out enabled);
+        public WarnInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Warn, eventId, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<char> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a literal span of chars to the interpolated log message.
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<byte> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
         /// Appends a literal string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral([ConstantExpected] string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s, int alignment)
-            => Internal.AppendFormatted(s, alignment);
+        public readonly void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a span of UTF-8 bytes to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted(ReadOnlySpan<byte> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a boolean to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted<T>(T value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a nullable value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted<T>(T? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
+        /// Appends an object that formats itself without allocating a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value)
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-            
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
+        public readonly void AppendFormatted(ISpanFormattable? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
     }
 
     /// <summary>
@@ -900,220 +620,150 @@ partial class Logger
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
-    public readonly ref struct ErrorInterpolatedLogMessage
+    public ref struct ErrorInterpolatedLogMessage
     {
-        internal readonly InterpolatedLogMessageInternal Internal;
+        internal LogMessageBuilder Builder;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, logger, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, default, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, logger, properties, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, default, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, eventId, logger, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, default, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, eventId, logger, properties, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, default, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, attachment, logger, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, eventId, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, attachment, logger, properties, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, eventId, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, eventId, attachment, logger, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, eventId, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ErrorInterpolatedLogMessage"/> struct.
         /// </summary>
-        public ErrorInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Error, literalLength, formattedCount, eventId, attachment, logger, properties, out enabled);
+        public ErrorInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Error, eventId, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<char> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a literal span of chars to the interpolated log message.
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<byte> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
         /// Appends a literal string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral([ConstantExpected] string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s, int alignment)
-            => Internal.AppendFormatted(s, alignment);
+        public readonly void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a span of UTF-8 bytes to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted(ReadOnlySpan<byte> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a boolean to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted<T>(T value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a nullable value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted<T>(T? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
+        /// Appends an object that formats itself without allocating a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value)
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-            
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
-
-        /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
+        public readonly void AppendFormatted(ISpanFormattable? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
     }
 
     /// <summary>
@@ -1121,220 +771,301 @@ partial class Logger
     /// </summary>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
-    public readonly ref struct FatalInterpolatedLogMessage
+    public ref struct FatalInterpolatedLogMessage
     {
-        internal readonly InterpolatedLogMessageInternal Internal;
+        internal LogMessageBuilder Builder;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, logger, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, default, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, logger, properties, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, default, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, eventId, logger, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, default, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, eventId, logger, properties, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, default, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, attachment, logger, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, eventId, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, attachment, logger, properties, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, eventId, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, eventId, attachment, logger, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, eventId, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FatalInterpolatedLogMessage"/> struct.
         /// </summary>
-        public FatalInterpolatedLogMessage(
-                int literalLength,
-                int formattedCount,
-                LogEventId eventId,
-                object? attachment,
-                Logger logger,
-                LogProperties properties,
-                out bool enabled)
-            => Internal = new InterpolatedLogMessageInternal(LogLevel.Fatal, literalLength, formattedCount, eventId, attachment, logger, properties, out enabled);
+        public FatalInterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogEventId eventId, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, LogLevel.Fatal, eventId, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
         /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<char> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a literal span of chars to the interpolated log message.
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral(ReadOnlySpan<byte> s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
         /// Appends a literal string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendLiteral([ConstantExpected] string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s)
-            => Internal.AppendLiteral(s);
+        public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted string to the interpolated log message.
+        /// Appends a span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(string s, int alignment)
-            => Internal.AppendFormatted(s, alignment);
+        public readonly void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a span of UTF-8 bytes to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted(ReadOnlySpan<byte> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of chars to the interpolated log message.
+        /// Appends a boolean to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value)
-            => Internal.AppendLiteral(value);
+        public readonly void AppendFormatted<T>(T value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted span of bytes to the interpolated log message.
+        /// Appends a nullable value to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(ReadOnlySpan<byte> value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public readonly void AppendFormatted<T>(T? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
+        /// Appends an object that formats itself without allocating a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value)
-            => Internal.AppendFormatted(value);
+        public readonly void AppendFormatted(ISpanFormattable? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+    }
+
+    /// <summary>
+    /// Interpolated string handler for a message at any <see cref="LogLevel"/>.
+    /// </summary>
+    [InterpolatedStringHandler]
+    [SuppressMessage("ReSharper", "UnusedMember.Global")]
+    public ref struct InterpolatedLogMessage
+    {
+        internal LogMessageBuilder Builder;
 
         /// <summary>
-        /// Appends a formatted boolean to the interpolated log message.
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted(bool value, int alignment)
-            => Internal.AppendFormatted(value, alignment);
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, default, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
-        /// Appends a formatted value to the interpolated log message.
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
-            
-        /// <summary>
-        /// Appends a formatted value to the interpolated log message.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, default, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
-        /// Appends a formatted value to the interpolated log message.
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, default, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value);
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, default, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment);
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, LogEventId eventId, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, eventId, null, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
 
         /// <summary>
-        /// Appends a formatted nullable value to the interpolated log message.
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
+        /// </summary>
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, LogEventId eventId, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, eventId, null, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
+        /// </summary>
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, LogEventId eventId, object? attachment, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, eventId, attachment, default, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="InterpolatedLogMessage"/> struct.
+        /// </summary>
+        public InterpolatedLogMessage(int literalLength, int formattedCount, Logger logger, LogLevel level, LogEventId eventId, object? attachment, LogProperties properties, out bool enabled)
+        {
+            Builder = new LogMessageBuilder(logger, level, eventId, attachment, in properties, null, false, literalLength + (formattedCount * 8));
+            enabled = Builder.IsEnabled;
+        }
+
+        /// <summary>
+        /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AppendFormatted<T>(T? value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-            => Internal.AppendFormatted(value, alignment, format);
+        public readonly void AppendLiteral(ReadOnlySpan<char> s)
+            => Builder.AppendLiteral(s);
+
+        /// <summary>
+        /// Appends a literal span of UTF-8 bytes to the interpolated log message.
+        /// </summary>
+        public readonly void AppendLiteral(ReadOnlySpan<byte> s)
+            => Builder.AppendLiteral(s);
+
+        /// <summary>
+        /// Appends a literal string to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendLiteral([ConstantExpected] string s)
+            => Builder.AppendLiteral(s);
+
+        /// <summary>
+        /// Appends a string to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a span of chars to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a span of UTF-8 bytes to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(ReadOnlySpan<byte> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a value to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted<T>(T value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable value to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted<T>(T? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null) where T : unmanaged, ISpanFormattable
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends an object that formats itself without allocating a string to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(ISpanFormattable? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
     }
 }
 
@@ -1349,45 +1080,19 @@ partial class LoggerExtensions
     public static void Trace(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
-        logger.Log(new(logger, LogLevel.Trace, msg));
+        logger.LogText(LogLevel.Trace, default, null, default, msg, isMarkup: false);
     }
-
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Trace(this Logger logger, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Trace)) return;
-        logger.Log(new(logger, LogLevel.Trace, properties, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Trace"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="msg">The log message.</param>
-    public static void Trace(this Logger logger, LogEventId eventId, string msg)
+    public static void Trace(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
-        logger.Log(new(logger, LogLevel.Trace, eventId, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Trace"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Trace(this Logger logger, LogEventId eventId, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Trace)) return;
-        logger.Log(new(logger, LogLevel.Trace, eventId, properties, msg));
+        logger.LogText(LogLevel.Trace, default, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1399,8 +1104,7 @@ partial class LoggerExtensions
     public static void Trace(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
-
-        logger.Log(new(logger, LogLevel.Trace, attachment, msg));
+        logger.LogText(LogLevel.Trace, default, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1408,13 +1112,37 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Trace(this Logger logger, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Trace(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
+        logger.LogText(LogLevel.Trace, default, attachment, in properties, msg, isMarkup: false);
+    }
 
-        logger.Log(new(logger, LogLevel.Trace, attachment, properties, msg));
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Trace"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Trace(this Logger logger, LogEventId eventId, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Trace)) return;
+        logger.LogText(LogLevel.Trace, eventId, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Trace"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Trace(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Trace)) return;
+        logger.LogText(LogLevel.Trace, eventId, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1427,8 +1155,7 @@ partial class LoggerExtensions
     public static void Trace(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
-
-        logger.Log(new(logger, LogLevel.Trace, eventId, attachment, msg));
+        logger.LogText(LogLevel.Trace, eventId, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1437,13 +1164,12 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Trace(this Logger logger, LogEventId eventId, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Trace(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Trace)) return;
-
-        logger.Log(new(logger, LogLevel.Trace, eventId, attachment, properties, msg));
+        logger.LogText(LogLevel.Trace, eventId, attachment, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1452,7 +1178,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Trace(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
@@ -1461,26 +1187,7 @@ partial class LoggerExtensions
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Trace(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Trace"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Trace(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("eventId", "logger")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Trace"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Trace(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "logger", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
@@ -1488,8 +1195,8 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Trace(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("attachment", "logger")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Trace(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.TraceInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
@@ -1498,8 +1205,27 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Trace(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("attachment", "logger", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Trace(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Trace"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Trace(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.TraceInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Trace"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Trace(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
@@ -1508,8 +1234,8 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Trace(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Trace(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.TraceInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Trace"/> level.
@@ -1519,8 +1245,8 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Trace(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Trace(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.TraceInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
@@ -1530,45 +1256,19 @@ partial class LoggerExtensions
     public static void Debug(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
-        logger.Log(new(logger, LogLevel.Debug, msg));
+        logger.LogText(LogLevel.Debug, default, null, default, msg, isMarkup: false);
     }
-
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Debug(this Logger logger, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Debug)) return;
-        logger.Log(new(logger, LogLevel.Debug, properties, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Debug"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="msg">The log message.</param>
-    public static void Debug(this Logger logger, LogEventId eventId, string msg)
+    public static void Debug(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
-        logger.Log(new(logger, LogLevel.Debug, eventId, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Debug"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Debug(this Logger logger, LogEventId eventId, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Debug)) return;
-        logger.Log(new(logger, LogLevel.Debug, eventId, properties, msg));
+        logger.LogText(LogLevel.Debug, default, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1580,8 +1280,7 @@ partial class LoggerExtensions
     public static void Debug(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
-
-        logger.Log(new(logger, LogLevel.Debug, attachment, msg));
+        logger.LogText(LogLevel.Debug, default, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1589,13 +1288,37 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Debug(this Logger logger, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Debug(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
+        logger.LogText(LogLevel.Debug, default, attachment, in properties, msg, isMarkup: false);
+    }
 
-        logger.Log(new(logger, LogLevel.Debug, attachment, properties, msg));
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Debug"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Debug(this Logger logger, LogEventId eventId, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Debug)) return;
+        logger.LogText(LogLevel.Debug, eventId, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Debug"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Debug(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Debug)) return;
+        logger.LogText(LogLevel.Debug, eventId, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1608,8 +1331,7 @@ partial class LoggerExtensions
     public static void Debug(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
-
-        logger.Log(new(logger, LogLevel.Debug, eventId, attachment, msg));
+        logger.LogText(LogLevel.Debug, eventId, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1618,13 +1340,12 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Debug(this Logger logger, LogEventId eventId, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Debug(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Debug)) return;
-
-        logger.Log(new(logger, LogLevel.Debug, eventId, attachment, properties, msg));
+        logger.LogText(LogLevel.Debug, eventId, attachment, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1633,7 +1354,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Debug(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
@@ -1642,26 +1363,7 @@ partial class LoggerExtensions
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Debug(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Debug"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Debug(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("eventId", "logger")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Debug"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Debug(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "logger", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
@@ -1669,8 +1371,8 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Debug(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("attachment", "logger")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Debug(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.DebugInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
@@ -1679,8 +1381,27 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Debug(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("attachment", "logger", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Debug(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Debug"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Debug(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.DebugInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Debug"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Debug(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
@@ -1689,8 +1410,8 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Debug(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Debug(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.DebugInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Debug"/> level.
@@ -1700,8 +1421,8 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Debug(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Debug(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.DebugInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Info"/> level.
@@ -1711,45 +1432,19 @@ partial class LoggerExtensions
     public static void Info(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
-        logger.Log(new(logger, LogLevel.Info, msg));
+        logger.LogText(LogLevel.Info, default, null, default, msg, isMarkup: false);
     }
-
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Info"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Info(this Logger logger, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Info)) return;
-        logger.Log(new(logger, LogLevel.Info, properties, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Info"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="msg">The log message.</param>
-    public static void Info(this Logger logger, LogEventId eventId, string msg)
+    public static void Info(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
-        logger.Log(new(logger, LogLevel.Info, eventId, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Info"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Info(this Logger logger, LogEventId eventId, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Info)) return;
-        logger.Log(new(logger, LogLevel.Info, eventId, properties, msg));
+        logger.LogText(LogLevel.Info, default, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1761,8 +1456,7 @@ partial class LoggerExtensions
     public static void Info(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
-
-        logger.Log(new(logger, LogLevel.Info, attachment, msg));
+        logger.LogText(LogLevel.Info, default, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1770,13 +1464,37 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Info(this Logger logger, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Info(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
+        logger.LogText(LogLevel.Info, default, attachment, in properties, msg, isMarkup: false);
+    }
 
-        logger.Log(new(logger, LogLevel.Info, attachment, properties, msg));
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Info"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Info(this Logger logger, LogEventId eventId, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Info)) return;
+        logger.LogText(LogLevel.Info, eventId, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Info"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Info(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Info)) return;
+        logger.LogText(LogLevel.Info, eventId, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1789,8 +1507,7 @@ partial class LoggerExtensions
     public static void Info(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
-
-        logger.Log(new(logger, LogLevel.Info, eventId, attachment, msg));
+        logger.LogText(LogLevel.Info, eventId, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1799,13 +1516,12 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Info(this Logger logger, LogEventId eventId, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Info(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Info)) return;
-
-        logger.Log(new(logger, LogLevel.Info, eventId, attachment, properties, msg));
+        logger.LogText(LogLevel.Info, eventId, attachment, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1814,7 +1530,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Info(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Info"/> level.
@@ -1823,26 +1539,7 @@ partial class LoggerExtensions
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Info(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Info"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Info(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("eventId", "logger")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Info"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Info(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "logger", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Info"/> level.
@@ -1850,8 +1547,8 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Info(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("attachment", "logger")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Info(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.InfoInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Info"/> level.
@@ -1860,8 +1557,27 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Info(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("attachment", "logger", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Info(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Info"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Info(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.InfoInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Info"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Info(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Info"/> level.
@@ -1870,8 +1586,8 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Info(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Info(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.InfoInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Info"/> level.
@@ -1881,8 +1597,8 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Info(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Info(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.InfoInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
@@ -1892,45 +1608,19 @@ partial class LoggerExtensions
     public static void Warn(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
-        logger.Log(new(logger, LogLevel.Warn, msg));
+        logger.LogText(LogLevel.Warn, default, null, default, msg, isMarkup: false);
     }
-
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Warn(this Logger logger, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Warn)) return;
-        logger.Log(new(logger, LogLevel.Warn, properties, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Warn"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="msg">The log message.</param>
-    public static void Warn(this Logger logger, LogEventId eventId, string msg)
+    public static void Warn(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
-        logger.Log(new(logger, LogLevel.Warn, eventId, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Warn"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Warn(this Logger logger, LogEventId eventId, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Warn)) return;
-        logger.Log(new(logger, LogLevel.Warn, eventId, properties, msg));
+        logger.LogText(LogLevel.Warn, default, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1942,8 +1632,7 @@ partial class LoggerExtensions
     public static void Warn(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
-
-        logger.Log(new(logger, LogLevel.Warn, attachment, msg));
+        logger.LogText(LogLevel.Warn, default, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1951,13 +1640,37 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Warn(this Logger logger, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Warn(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
+        logger.LogText(LogLevel.Warn, default, attachment, in properties, msg, isMarkup: false);
+    }
 
-        logger.Log(new(logger, LogLevel.Warn, attachment, properties, msg));
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Warn"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Warn(this Logger logger, LogEventId eventId, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Warn)) return;
+        logger.LogText(LogLevel.Warn, eventId, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Warn"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Warn(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Warn)) return;
+        logger.LogText(LogLevel.Warn, eventId, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1970,8 +1683,7 @@ partial class LoggerExtensions
     public static void Warn(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
-
-        logger.Log(new(logger, LogLevel.Warn, eventId, attachment, msg));
+        logger.LogText(LogLevel.Warn, eventId, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1980,13 +1692,12 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Warn(this Logger logger, LogEventId eventId, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Warn(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Warn)) return;
-
-        logger.Log(new(logger, LogLevel.Warn, eventId, attachment, properties, msg));
+        logger.LogText(LogLevel.Warn, eventId, attachment, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -1995,7 +1706,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Warn(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
@@ -2004,26 +1715,7 @@ partial class LoggerExtensions
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Warn(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Warn"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Warn(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("eventId", "logger")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Warn"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Warn(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "logger", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
@@ -2031,8 +1723,8 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Warn(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("attachment", "logger")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Warn(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.WarnInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
@@ -2041,8 +1733,27 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Warn(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("attachment", "logger", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Warn(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Warn"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Warn(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.WarnInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Warn"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Warn(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
@@ -2051,8 +1762,8 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Warn(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Warn(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.WarnInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Warn"/> level.
@@ -2062,8 +1773,8 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Warn(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Warn(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.WarnInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Error"/> level.
@@ -2073,45 +1784,19 @@ partial class LoggerExtensions
     public static void Error(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
-        logger.Log(new(logger, LogLevel.Error, msg));
+        logger.LogText(LogLevel.Error, default, null, default, msg, isMarkup: false);
     }
-
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Error"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Error(this Logger logger, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Error)) return;
-        logger.Log(new(logger, LogLevel.Error, properties, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Error"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="msg">The log message.</param>
-    public static void Error(this Logger logger, LogEventId eventId, string msg)
+    public static void Error(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
-        logger.Log(new(logger, LogLevel.Error, eventId, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Error"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Error(this Logger logger, LogEventId eventId, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Error)) return;
-        logger.Log(new(logger, LogLevel.Error, eventId, properties, msg));
+        logger.LogText(LogLevel.Error, default, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2123,8 +1808,7 @@ partial class LoggerExtensions
     public static void Error(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
-
-        logger.Log(new(logger, LogLevel.Error, attachment, msg));
+        logger.LogText(LogLevel.Error, default, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2132,13 +1816,37 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Error(this Logger logger, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Error(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
+        logger.LogText(LogLevel.Error, default, attachment, in properties, msg, isMarkup: false);
+    }
 
-        logger.Log(new(logger, LogLevel.Error, attachment, properties, msg));
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Error"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Error(this Logger logger, LogEventId eventId, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Error)) return;
+        logger.LogText(LogLevel.Error, eventId, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Error"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Error(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Error)) return;
+        logger.LogText(LogLevel.Error, eventId, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2151,8 +1859,7 @@ partial class LoggerExtensions
     public static void Error(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
-
-        logger.Log(new(logger, LogLevel.Error, eventId, attachment, msg));
+        logger.LogText(LogLevel.Error, eventId, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2161,13 +1868,12 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Error(this Logger logger, LogEventId eventId, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Error(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Error)) return;
-
-        logger.Log(new(logger, LogLevel.Error, eventId, attachment, properties, msg));
+        logger.LogText(LogLevel.Error, eventId, attachment, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2176,7 +1882,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Error(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Error"/> level.
@@ -2185,26 +1891,7 @@ partial class LoggerExtensions
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Error(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Error"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Error(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("eventId", "logger")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Error"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Error(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "logger", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Error"/> level.
@@ -2212,8 +1899,8 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Error(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("attachment", "logger")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Error(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.ErrorInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Error"/> level.
@@ -2222,8 +1909,27 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Error(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("attachment", "logger", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Error(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Error"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Error(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.ErrorInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Error"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Error(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Error"/> level.
@@ -2232,8 +1938,8 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Error(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Error(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.ErrorInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Error"/> level.
@@ -2243,8 +1949,8 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Error(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Error(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.ErrorInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
@@ -2254,45 +1960,19 @@ partial class LoggerExtensions
     public static void Fatal(this Logger logger, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
-        logger.Log(new(logger, LogLevel.Fatal, msg));
+        logger.LogText(LogLevel.Fatal, default, null, default, msg, isMarkup: false);
     }
-
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Fatal(this Logger logger, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Fatal)) return;
-        logger.Log(new(logger, LogLevel.Fatal, properties, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="msg">The log message.</param>
-    public static void Fatal(this Logger logger, LogEventId eventId, string msg)
+    public static void Fatal(this Logger logger, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
-        logger.Log(new(logger, LogLevel.Fatal, eventId, msg));
-    }
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The log message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Fatal(this Logger logger, LogEventId eventId, string msg, LogProperties properties)
-    {
-        if (!logger.IsEnabled(LogLevel.Fatal)) return;
-        logger.Log(new(logger, LogLevel.Fatal, eventId, properties, msg));
+        logger.LogText(LogLevel.Fatal, default, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2304,8 +1984,7 @@ partial class LoggerExtensions
     public static void Fatal(this Logger logger, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
-
-        logger.Log(new(logger, LogLevel.Fatal, attachment, msg));
+        logger.LogText(LogLevel.Fatal, default, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2313,13 +1992,37 @@ partial class LoggerExtensions
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Fatal(this Logger logger, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Fatal(this Logger logger, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
+        logger.LogText(LogLevel.Fatal, default, attachment, in properties, msg, isMarkup: false);
+    }
 
-        logger.Log(new(logger, LogLevel.Fatal, attachment, properties, msg));
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Fatal(this Logger logger, LogEventId eventId, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Fatal)) return;
+        logger.LogText(LogLevel.Fatal, eventId, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Fatal(this Logger logger, LogEventId eventId, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(LogLevel.Fatal)) return;
+        logger.LogText(LogLevel.Fatal, eventId, null, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2332,8 +2035,7 @@ partial class LoggerExtensions
     public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
-
-        logger.Log(new(logger, LogLevel.Fatal, eventId, attachment, msg));
+        logger.LogText(LogLevel.Fatal, eventId, attachment, default, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2342,13 +2044,12 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
-    /// <param name="msg">The log message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
-    public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, string msg, LogProperties properties)
+    /// <param name="msg">The log message.</param>
+    public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, string msg)
     {
         if (!logger.IsEnabled(LogLevel.Fatal)) return;
-
-        logger.Log(new(logger, LogLevel.Fatal, eventId, attachment, properties, msg));
+        logger.LogText(LogLevel.Fatal, eventId, attachment, in properties, msg, isMarkup: false);
     }
 
     /// <summary>
@@ -2357,7 +2058,7 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Fatal(this Logger logger, [InterpolatedStringHandlerArgument("logger")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
@@ -2366,26 +2067,7 @@ partial class LoggerExtensions
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
     public static void Fatal(this Logger logger, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Fatal(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("eventId", "logger")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
-
-    /// <summary>
-    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
-    /// </summary>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="eventId">The event identifier associated with the message.</param>
-    /// <param name="properties">Structured properties associated with the message.</param>
-    /// <param name="msg">The interpolated log message handler.</param>
-    public static void Fatal(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "logger", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
@@ -2393,8 +2075,8 @@ partial class LoggerExtensions
     /// <param name="logger">The logger instance.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Fatal(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("attachment", "logger")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Fatal(this Logger logger, object? attachment, [InterpolatedStringHandlerArgument("logger", "attachment")] ref Logger.FatalInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
@@ -2403,8 +2085,27 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Fatal(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("attachment", "logger", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Fatal(this Logger logger, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "attachment", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Fatal(this Logger logger, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "eventId")] ref Logger.FatalInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with <see cref="LogLevel.Fatal"/> level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Fatal(this Logger logger, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
@@ -2413,8 +2114,8 @@ partial class LoggerExtensions
     /// <param name="eventId">The event identifier associated with the message.</param>
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment")] ref Logger.FatalInterpolatedLogMessage msg)
+        => msg.Builder.Log();
 
     /// <summary>
     /// Logs a message with <see cref="LogLevel.Fatal"/> level.
@@ -2424,6 +2125,198 @@ partial class LoggerExtensions
     /// <param name="attachment">An optional attachment associated with the message.</param>
     /// <param name="properties">Structured properties associated with the message.</param>
     /// <param name="msg">The interpolated log message handler.</param>
-    public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("eventId", "attachment", "logger", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
-        => logger.Log(msg.Internal);
+    public static void Fatal(this Logger logger, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "eventId", "attachment", "properties")] ref Logger.FatalInterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, default, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, default, null, in properties, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, object? attachment, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, default, attachment, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, object? attachment, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, default, attachment, in properties, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, eventId, null, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, eventId, null, in properties, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, eventId, attachment, default, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The log message.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, LogProperties properties, string msg)
+    {
+        if (!logger.IsEnabled(level)) return;
+        logger.LogText(level, eventId, attachment, in properties, msg, isMarkup: false);
+    }
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, [InterpolatedStringHandlerArgument("logger", "level")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "properties")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, object? attachment, [InterpolatedStringHandlerArgument("logger", "level", "attachment")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "attachment", "properties")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, [InterpolatedStringHandlerArgument("logger", "level", "eventId")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "eventId", "properties")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, [InterpolatedStringHandlerArgument("logger", "level", "eventId", "attachment")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
+
+    /// <summary>
+    /// Logs a message with a level.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="level">The level of the message. Nothing is logged for <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="properties">Structured properties associated with the message.</param>
+    /// <param name="msg">The interpolated log message handler.</param>
+    public static void Log(this Logger logger, LogLevel level, LogEventId eventId, object? attachment, LogProperties properties, [InterpolatedStringHandlerArgument("logger", "level", "eventId", "attachment", "properties")] ref Logger.InterpolatedLogMessage msg)
+        => msg.Builder.Log();
 }

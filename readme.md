@@ -14,8 +14,9 @@ It includes a high-efficiency interpolated logging API, structured properties/sc
   - Default mode is synchronous
   - Optional asynchronous mode with bounded queue and overflow policy (`Drop`, `DropAndNotify`, `Block`), and room reserved for warnings and errors
 - **Structured logging**:
-  - Per-message properties (`LogProperties`)
-  - Scopes (`BeginScope`) captured as snapshots
+  - Typed per-message properties (`LogProperties`), without boxing nor allocation
+  - `[LogMethod]` methods, whose parameters become typed properties with the template of the message
+  - Scopes (`BeginScope`) that follow asynchronous flows
 - **Template-driven text formatting (source generation)**:
   - `LogFormatter` base class with shared settings (`LevelFormat`, `TimestampFormat`)
   - Generated template formatters (e.g. `StandardLogFormatter`) and segment kinds for rich sinks

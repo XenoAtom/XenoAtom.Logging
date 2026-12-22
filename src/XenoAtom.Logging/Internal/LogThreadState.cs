@@ -99,7 +99,7 @@ internal sealed class LogThreadState
     public void ReturnMessage(LogMessageInternal message)
     {
         message.Reset();
-        message.TrimRetainedTextBuffer();
+        message.TrimRetainedBuffers();
 
         if (_message0 is null)
         {
@@ -111,7 +111,7 @@ internal sealed class LogThreadState
         }
         else
         {
-            message.TrimRetainedTextBuffer(0);
+            message.TrimRetainedBuffers(0);
         }
     }
 

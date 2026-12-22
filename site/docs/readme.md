@@ -14,10 +14,12 @@ This section is organized as a practical map: start quickly, then go deeper by t
 
 - [Getting Started](getting-started.md): install packages, configure logging, and run your first sync/async setup.
 - [Migration from Microsoft.Extensions.Logging](microsoft-extensions-logging.md): API mapping and rollout guidance.
+- [Migration from 1.x to 2.0](migration-2.md): what changes when you update.
 - [Package Consumption Guide](packages.md): package layout and when to use each package.
 
 ## Core runtime topics
 
+- [Messages, Properties and Scopes](messages.md): log methods, typed properties, scopes, and how a writer reads them.
 - [Filtering and Routing](filtering.md): logger hierarchy, writer fan-out, and filters.
 - [File and JSON Writers](file-writer.md): rolling files, retention, JSONL output, and failure handling.
 - [Flush, Shutdown and Failures](shutdown.md): when messages reach their destination, and what happens when a writer fails.
@@ -41,8 +43,9 @@ This section is organized as a practical map: start quickly, then go deeper by t
 ## Recommended reading order
 
 1. [Getting Started](getting-started.md)
-2. [Filtering and Routing](filtering.md)
-3. [File and JSON Writers](file-writer.md)
-4. [Log Formatters](log-formatter.md)
-5. [Thread Safety](thread-safety.md)
-6. [Flush, Shutdown and Failures](shutdown.md)
+2. [Messages, Properties and Scopes](messages.md)
+3. [Filtering and Routing](filtering.md)
+4. [File and JSON Writers](file-writer.md)
+5. [Log Formatters](log-formatter.md)
+6. [Thread Safety](thread-safety.md)
+7. [Flush, Shutdown and Failures](shutdown.md)

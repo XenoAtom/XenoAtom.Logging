@@ -66,7 +66,7 @@ internal sealed class LogMessageInternalPool
     public void Return(LogMessageInternal message)
     {
         message.Reset();
-        message.TrimRetainedTextBuffer(_maxRetainedTextLength);
+        message.TrimRetainedBuffers(_maxRetainedTextLength);
 
         while (true)
         {
@@ -84,7 +84,7 @@ internal sealed class LogMessageInternalPool
             }
             else if (difference < 0)
             {
-                message.TrimRetainedTextBuffer(0);
+                message.TrimRetainedBuffers(0);
                 return;
             }
         }

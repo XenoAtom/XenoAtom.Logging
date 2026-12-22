@@ -94,13 +94,13 @@ does not push them out. A dropped message leaves a gap in `LogMessage.SequenceId
 Per-message structured data:
 
 ```csharp
-var properties = new LogProperties
+using var properties = new LogProperties
 {
     ("requestId", 1423),
     ("tenant", "alpha")
 };
 
-logger.Info(properties: properties, msg: "Processing request");
+logger.Info(properties, "Processing request");
 ```
 
 Scoped contextual data:
@@ -111,6 +111,8 @@ using (logger.BeginScope(new LogProperties { ("traceId", "abc-123") }))
     logger.Info("Inside request scope");
 }
 ```
+
+See [Messages, Properties and Scopes](messages.md).
 
 ## 5. Terminal output (optional)
 

@@ -34,7 +34,7 @@ public static class LoggerMarkupExtensions
             return;
         }
 
-        LogMarkupCore(logger, level, attachment, markupMessage.AsSpan());
+        logger.LogText(level, default, attachment, default, markupMessage, isMarkup: true);
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ public static class LoggerMarkupExtensions
             return;
         }
 
-        LogMarkupCore(logger, level, properties, attachment, markupMessage.AsSpan());
+        logger.LogText(level, default, attachment, in properties, markupMessage, isMarkup: true);
     }
 
     /// <summary>
@@ -94,7 +94,7 @@ public static class LoggerMarkupExtensions
             return;
         }
 
-        LogMarkupCore(logger, level, eventId, attachment, markupMessage.AsSpan());
+        logger.LogText(level, eventId, attachment, default, markupMessage, isMarkup: true);
     }
 
     /// <summary>
@@ -120,7 +120,7 @@ public static class LoggerMarkupExtensions
             return;
         }
 
-        LogMarkupCore(logger, level, eventId, properties, attachment, markupMessage.AsSpan());
+        logger.LogText(level, eventId, attachment, in properties, markupMessage, isMarkup: true);
     }
 
     /// <summary>
@@ -155,7 +155,7 @@ public static class LoggerMarkupExtensions
                 return;
             }
 
-            LogMarkupCore(logger, level, attachment, markupMessage.WrittenSpan);
+            logger.LogText(level, default, attachment, default, markupMessage.WrittenSpan, isMarkup: true);
         }
         finally
         {
@@ -187,7 +187,7 @@ public static class LoggerMarkupExtensions
                 return;
             }
 
-            LogMarkupCore(logger, level, eventId, attachment, markupMessage.WrittenSpan);
+            logger.LogText(level, eventId, attachment, default, markupMessage.WrittenSpan, isMarkup: true);
         }
         finally
         {
@@ -219,7 +219,7 @@ public static class LoggerMarkupExtensions
                 return;
             }
 
-            LogMarkupCore(logger, level, properties, attachment, markupMessage.WrittenSpan);
+            logger.LogText(level, default, attachment, in properties, markupMessage.WrittenSpan, isMarkup: true);
         }
         finally
         {
@@ -259,7 +259,7 @@ public static class LoggerMarkupExtensions
                 return;
             }
 
-            LogMarkupCore(logger, level, eventId, properties, attachment, markupMessage.WrittenSpan);
+            logger.LogText(level, eventId, attachment, in properties, markupMessage.WrittenSpan, isMarkup: true);
         }
         finally
         {
@@ -376,54 +376,6 @@ public static class LoggerMarkupExtensions
     public static void FatalMarkup(this Logger logger, LogProperties properties, ref AnsiMarkupInterpolatedStringHandler markupMessage) => logger.LogMarkup(LogLevel.Fatal, properties, ref markupMessage);
     /// <summary>Logs an interpolated markup message with properties and attachment at <see cref="LogLevel.Fatal"/> level.</summary>
     public static void FatalMarkup(this Logger logger, LogProperties properties, object? attachment, ref AnsiMarkupInterpolatedStringHandler markupMessage) => logger.LogMarkup(LogLevel.Fatal, properties, attachment, ref markupMessage);
-
-    private static void LogMarkupCore(Logger logger, LogLevel level, object? attachment, ReadOnlySpan<char> markupMessage)
-    {
-        logger.Log(new Logger.InterpolatedLogMessageInternal(
-            logger,
-            level,
-            LogEventId.Empty,
-            LogPropertiesSnapshot.Empty,
-            attachment,
-            isMarkup: true,
-            markupMessage));
-    }
-
-    private static void LogMarkupCore(Logger logger, LogLevel level, LogEventId eventId, object? attachment, ReadOnlySpan<char> markupMessage)
-    {
-        logger.Log(new Logger.InterpolatedLogMessageInternal(
-            logger,
-            level,
-            eventId,
-            LogPropertiesSnapshot.Empty,
-            attachment,
-            isMarkup: true,
-            markupMessage));
-    }
-
-    private static void LogMarkupCore(Logger logger, LogLevel level, LogProperties properties, object? attachment, ReadOnlySpan<char> markupMessage)
-    {
-        logger.Log(new Logger.InterpolatedLogMessageInternal(
-            logger,
-            level,
-            LogEventId.Empty,
-            properties.Snapshot(),
-            attachment,
-            isMarkup: true,
-            markupMessage));
-    }
-
-    private static void LogMarkupCore(Logger logger, LogLevel level, LogEventId eventId, LogProperties properties, object? attachment, ReadOnlySpan<char> markupMessage)
-    {
-        logger.Log(new Logger.InterpolatedLogMessageInternal(
-            logger,
-            level,
-            eventId,
-            properties.Snapshot(),
-            attachment,
-            isMarkup: true,
-            markupMessage));
-    }
 
     private static void ValidateMarkupLevel(LogLevel level)
     {

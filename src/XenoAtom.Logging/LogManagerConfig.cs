@@ -33,6 +33,22 @@ public sealed class LogManagerConfig
     public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
     /// <summary>
+    /// Gets or sets a value indicating whether <see cref="LogMessage.MonotonicTime"/> is set. It reads a second clock for each
+    /// message, so it is disabled by default.
+    /// </summary>
+    public bool IncludeMonotonicTime { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the values of interpolated messages are also added as properties.
+    /// </summary>
+    /// <remarks>
+    /// The name of a property is the expression in the source code: <c>logger.Info($"User {userId} connected")</c> adds the
+    /// property <c>userId</c>. Use <see cref="LogMethodAttribute"/> or <see cref="LogMessageBuilder.AppendProperty(string, string?, int)"/>
+    /// to choose the names. It is disabled by default, because it copies each value.
+    /// </remarks>
+    public bool CaptureInterpolatedValues { get; set; }
+
+    /// <summary>
     /// Gets or sets the target queue capacity for asynchronous processing.
     /// </summary>
     /// <remarks>

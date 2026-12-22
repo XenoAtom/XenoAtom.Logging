@@ -31,19 +31,35 @@ public readonly ref struct LogMessage
     public Logger Logger => _internalMessage.Logger;
 
     /// <summary>
+    /// Gets the name of the logger that emitted this message.
+    /// </summary>
+    public ReadOnlySpan<char> LoggerName => _internalMessage.Logger.Name;
+
+    /// <summary>
     /// Gets the level associated with this message.
     /// </summary>
     public LogLevel Level => _internalMessage.Level;
 
     /// <summary>
-    /// Gets the sequence id of this message.
+    /// Gets the sequence id of this message. It increases with each log call that is enabled, and a message that was dropped
+    /// leaves a gap.
     /// </summary>
     public long SequenceId => _internalMessage.SequenceId;
 
     /// <summary>
-    /// Gets the timestamp associated with this message.
+    /// Gets the UTC time of this message.
     /// </summary>
     public DateTime Timestamp => _internalMessage.Timestamp.UtcDateTime;
+
+    /// <summary>
+    /// Gets the time of this message on a clock that never goes back, or <see langword="null"/> unless
+    /// <see cref="LogManagerConfig.IncludeMonotonicTime"/> is set.
+    /// </summary>
+    /// <remarks>
+    /// The origin of the clock is unspecified, usually the start of the system. Use it to order messages and to measure the time
+    /// between them, even when the time of the system is adjusted.
+    /// </remarks>
+    public TimeSpan? MonotonicTime => _internalMessage.MonotonicTime;
 
     /// <summary>
     /// Gets the event id associated with this message.
@@ -51,9 +67,14 @@ public readonly ref struct LogMessage
     public LogEventId EventId => _internalMessage.EventId;
 
     /// <summary>
-    /// Gets the thread that emitted this message.
+    /// Gets the identifier of the thread that emitted this message.
     /// </summary>
-    public Thread Thread => _internalMessage.Thread;
+    public int ThreadId => _internalMessage.ThreadId;
+
+    /// <summary>
+    /// Gets the name of the thread that emitted this message, empty if it has none.
+    /// </summary>
+    public ReadOnlySpan<char> ThreadName => _internalMessage.ThreadName;
 
     /// <summary>
     /// Gets the active scope when this message was emitted.
@@ -66,9 +87,16 @@ public readonly ref struct LogMessage
     public ReadOnlySpan<char> Text => _internalMessage.Text;
 
     /// <summary>
+    /// Gets the template of this message, such as <c>User {userId} connected</c>, for a message of a method with
+    /// <see cref="LogMethodAttribute"/>; otherwise <see langword="null"/>.
+    /// </summary>
+    /// <remarks>All the messages of the same method have the same template, which helps to group them.</remarks>
+    public string? MessageTemplate => _internalMessage.MessageTemplate;
+
+    /// <summary>
     /// Gets the additional structured properties.
     /// </summary>
-    public LogPropertiesReader Properties => new(_internalMessage.Properties);
+    public LogPropertiesReader Properties => _internalMessage.Properties;
 
     /// <summary>
     /// Gets the attachment associated with this message.
@@ -84,6 +112,11 @@ public readonly ref struct LogMessage
     public Exception? Exception => _internalMessage.Attachment as Exception;
 
     /// <summary>
+    /// Gets the full text of <see cref="Exception"/>, or <see langword="null"/>. It is computed once for all writers.
+    /// </summary>
+    public string? ExceptionText => _internalMessage.ExceptionText;
+
+    /// <summary>
     /// Gets a value indicating whether <see cref="Text"/> contains markup tags.
     /// </summary>
     public bool IsMarkup => _internalMessage.IsMarkup;
@@ -92,92 +125,4 @@ public readonly ref struct LogMessage
     /// Gets the format provider for format-sensitive rendering.
     /// </summary>
     public IFormatProvider FormatProvider => _internalMessage.FormatProvider;
-}
-
-/// <summary>
-/// Represents a reader over structured log properties.
-/// </summary>
-public readonly ref struct LogPropertiesReader
-{
-    private readonly LogPropertiesSnapshot? _snapshot;
-
-    internal LogPropertiesReader(LogPropertiesSnapshot snapshot)
-    {
-        _snapshot = snapshot;
-    }
-
-    /// <summary>
-    /// Gets the number of properties in this reader.
-    /// </summary>
-    public int Count => _snapshot?.Count ?? 0;
-
-    /// <summary>
-    /// Gets a property by index.
-    /// </summary>
-    public LogProperty this[int index] => (_snapshot ?? LogPropertiesSnapshot.Empty)[index];
-
-    /// <summary>
-    /// Gets an enumerator over properties.
-    /// </summary>
-    public Enumerator GetEnumerator() => new(_snapshot ?? LogPropertiesSnapshot.Empty);
-
-    /// <summary>
-    /// Determines whether the reader contains an exact name/value property pair.
-    /// </summary>
-    /// <param name="name">The property name.</param>
-    /// <param name="value">The property value.</param>
-    /// <returns><see langword="true"/> if the property exists; otherwise <see langword="false"/>.</returns>
-    public bool Contains(ReadOnlySpan<char> name, ReadOnlySpan<char> value)
-        => (_snapshot ?? LogPropertiesSnapshot.Empty).Contains(name, value);
-
-    /// <summary>
-    /// Enumerator for <see cref="LogPropertiesReader"/>.
-    /// </summary>
-    public ref struct Enumerator
-    {
-        private readonly ReadOnlySpan<byte> _payload;
-        private readonly int _count;
-        private int _index;
-        private int _position;
-        private LogProperty _current;
-
-        internal Enumerator(LogPropertiesSnapshot snapshot)
-        {
-            _payload = snapshot.BufferSpan;
-            _count = snapshot.Count;
-            _index = -1;
-            _position = 0;
-            _current = default;
-        }
-
-        /// <summary>
-        /// Advances to the next property in the reader.
-        /// </summary>
-        /// <returns><see langword="true"/> when a property is available; otherwise <see langword="false"/>.</returns>
-        /// <exception cref="InvalidOperationException">The underlying payload is invalid.</exception>
-        public bool MoveNext()
-        {
-            var next = _index + 1;
-            if ((uint)next >= (uint)_count)
-            {
-                return false;
-            }
-
-            if (!LogPropertiesEncoding.TryReadEntry(_payload, ref _position, out var nameOffset, out var nameCharCount, out var valueOffset, out var valueCharCount))
-            {
-                throw new InvalidOperationException("Invalid property payload.");
-            }
-
-            _current = new LogProperty(
-                LogPropertiesEncoding.DecodeCharSpan(_payload, nameOffset, nameCharCount),
-                LogPropertiesEncoding.DecodeCharSpan(_payload, valueOffset, valueCharCount));
-            _index = next;
-            return true;
-        }
-
-        /// <summary>
-        /// Gets the current property.
-        /// </summary>
-        public LogProperty Current => _current;
-    }
 }

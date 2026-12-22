@@ -168,7 +168,7 @@ Rules and behavior:
 Emptyable fields are:
 
 - `{EventId}` (empty when `logMessage.EventId.IsEmpty`)
-- `{Exception}` (empty when `logMessage.Exception is null`)
+- `{Exception}` (empty when `logMessage.ExceptionText is null`)
 - `{Scope}` (empty when `logMessage.Scope.Count == 0`)
 - `{Properties}` (empty when `logMessage.Properties.Count == 0`)
 - `{Text}` (empty when `logMessage.Text.IsEmpty`)

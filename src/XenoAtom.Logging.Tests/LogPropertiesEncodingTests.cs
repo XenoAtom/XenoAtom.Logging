@@ -29,6 +29,47 @@ public class LogPropertiesEncodingTests
     }
 
     [TestMethod]
+    public void LogProperties_KeepKindsAndReadBack()
+    {
+        var date = new DateTimeOffset(2026, 12, 22, 10, 20, 30, 456, TimeSpan.FromHours(2)).AddTicks(7);
+        var guid = Guid.NewGuid();
+        using var properties = new LogProperties
+        {
+            ("int", int.MinValue), ("huge", UInt128.MaxValue), ("double", 0.1), ("decimal", 1.10m), ("flag", false), ("date", date),
+            ("day", new DateOnly(2026, 12, 22)), ("time", new TimeOnly(1, 2, 3)), ("duration", TimeSpan.FromDays(1.5)), ("guid", guid),
+            ("text", "12"), ("null", (int?)null), ("char", 'c'),
+        };
+
+        AssertValue(properties, "int", LogPropertyKind.Integer, int.MinValue);
+        AssertValue(properties, "huge", LogPropertyKind.Integer, UInt128.MaxValue);
+        AssertValue(properties, "double", LogPropertyKind.FloatingPoint, 0.1);
+        AssertValue(properties, "decimal", LogPropertyKind.Decimal, 1.10m);
+        AssertValue(properties, "flag", LogPropertyKind.Boolean, false);
+        AssertValue(properties, "date", LogPropertyKind.DateTime, date);
+        AssertValue(properties, "day", LogPropertyKind.Date, new DateOnly(2026, 12, 22));
+        AssertValue(properties, "time", LogPropertyKind.Time, new TimeOnly(1, 2, 3));
+        AssertValue(properties, "duration", LogPropertyKind.Duration, TimeSpan.FromDays(1.5));
+        AssertValue(properties, "guid", LogPropertyKind.Guid, guid);
+        AssertValue(properties, "text", LogPropertyKind.Text, 12);
+        AssertValue(properties, "char", LogPropertyKind.Text, 'c');
+
+        var reader = properties.AsReader();
+        Assert.IsTrue(reader.TryGetProperty("null", out var none));
+        Assert.AreEqual(LogPropertyKind.Null, none.Kind);
+        Assert.IsFalse(none.TryGetValue<int>(out _));
+        Assert.IsFalse(reader["text".Length].TryGetValue<int>(out _));
+        Assert.IsFalse(reader.TryGetProperty("missing", out _));
+    }
+
+    private static void AssertValue<T>(LogProperties properties, string name, LogPropertyKind kind, T expected) where T : ISpanParsable<T>
+    {
+        Assert.IsTrue(properties.AsReader().TryGetProperty(name, out var property), name);
+        Assert.AreEqual(kind, property.Kind, name);
+        Assert.IsTrue(property.TryGetValue<T>(out var value), name);
+        Assert.AreEqual(expected, value, name);
+    }
+
+    [TestMethod]
     public void LogProperties_AddRange_CopiesPayload()
     {
         using var left = new LogProperties { ("A", 1) };

@@ -44,6 +44,21 @@ public sealed class JsonLogFormatterOptions
     public bool IncludeException { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether <see cref="LogMessage.MessageTemplate"/> is included for the messages that have one.
+    /// </summary>
+    public bool IncludeMessageTemplate { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether numbers, booleans and null values of properties are written as such instead of
+    /// strings.
+    /// </summary>
+    /// <remarks>
+    /// This option is ignored when <see cref="SchemaProfile"/> is <see cref="JsonLogSchemaProfile.ElasticCommonSchema"/>, where
+    /// labels are always strings.
+    /// </remarks>
+    public bool UseTypedPropertyValues { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether message properties are included.
     /// </summary>
     public bool IncludeProperties { get; set; } = true;

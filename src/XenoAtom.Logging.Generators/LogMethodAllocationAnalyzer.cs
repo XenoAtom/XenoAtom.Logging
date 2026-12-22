@@ -3,6 +3,7 @@
 // See license.txt file in the project root for full license information.
 
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
@@ -65,46 +66,16 @@ public sealed class LogMethodAllocationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        IParameterSymbol? propertiesParameter = null;
-        foreach (var parameter in methodSymbol.Parameters)
+        var capturesParameters = LogMethodUtilities.CapturesParameters(attribute);
+        foreach (var parameterSymbol in methodSymbol.Parameters)
         {
-            if (LogMethodUtilities.IsLogPropertiesParameter(parameter))
-            {
-                propertiesParameter = parameter;
-                break;
-            }
-        }
-
-        var templateParameters = new Dictionary<string, IParameterSymbol>(StringComparer.OrdinalIgnoreCase);
-        foreach (var parameter in methodSymbol.Parameters)
-        {
-            if (SymbolEqualityComparer.Default.Equals(parameter, methodSymbol.Parameters[0]))
+            if (LogMethodUtilities.IsLoggerParameter(parameterSymbol) || LogMethodUtilities.IsLogPropertiesParameter(parameterSymbol))
             {
                 continue;
             }
 
-            if (propertiesParameter is not null && SymbolEqualityComparer.Default.Equals(parameter, propertiesParameter))
-            {
-                continue;
-            }
-
-            templateParameters[parameter.Name] = parameter;
-        }
-
-        var warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var token in tokens)
-        {
-            if (!token.IsPlaceholder)
-            {
-                continue;
-            }
-
-            if (!templateParameters.TryGetValue(token.Text, out var parameterSymbol))
-            {
-                continue;
-            }
-
-            if (!warned.Add(parameterSymbol.Name))
+            var isInTemplate = tokens.Any(token => token.IsPlaceholder && string.Equals(token.Text, parameterSymbol.Name, StringComparison.OrdinalIgnoreCase));
+            if (!isInTemplate && (!capturesParameters || LogMethodUtilities.IsExceptionType(parameterSymbol.Type)))
             {
                 continue;
             }

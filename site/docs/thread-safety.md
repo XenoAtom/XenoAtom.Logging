@@ -25,7 +25,7 @@ Writer exceptions do not propagate to the caller of a log method. See [Writer fa
 
 - `LogProperties` is a mutable value type that rents pooled buffers.
 - Avoid copying populated `LogProperties` values.
-- Dispose only the original owner instance.
+- Dispose only the original owner instance. Log calls and scopes have their own copy, so it can be disposed right after the call.
 - If you need to merge properties, create a new instance and call `AddRange`.
 
 ## Writer-specific notes

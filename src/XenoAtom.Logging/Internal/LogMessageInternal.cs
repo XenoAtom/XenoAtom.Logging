@@ -3,12 +3,16 @@
 // See license.txt file in the project root for full license information.
 
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace XenoAtom.Logging;
 
+/// <summary>
+/// The content of a message. It is reused, with its buffers, to log without allocating.
+/// </summary>
 internal sealed class LogMessageInternal
 {
     private const int DefaultTextCapacity = 256;
@@ -17,6 +21,9 @@ internal sealed class LogMessageInternal
 
     private char[]? _textBuffer;
     private int _textLength;
+    private LogProperties _properties;
+    private Thread? _thread;
+    private string? _exceptionText;
 
     /// <summary>
     /// The writers that receive this message, while it is queued.
@@ -33,219 +40,267 @@ internal sealed class LogMessageInternal
     /// </summary>
     internal LogThreadState LoggingThread = null!;
 
+    /// <summary>
+    /// Indicates that the values of an interpolated text are also added as properties.
+    /// </summary>
+    internal bool CapturesValues;
+
     public Logger Logger { get; private set; } = null!;
+
     public LogLevel Level { get; private set; }
+
     public DateTimeOffset Timestamp { get; private set; }
-    public LogEventId EventId { get; private set; } = LogEventId.Empty;
-    public Thread Thread { get; private set; } = null!;
+
+    public TimeSpan? MonotonicTime { get; private set; }
+
+    public LogEventId EventId { get; private set; }
+
     public object? Attachment { get; private set; }
+
+    public string? MessageTemplate { get; private set; }
+
     public bool IsMarkup { get; private set; }
-    public LogScopeSnapshot Scope { get; private set; } = LogScopeSnapshot.Empty;
-    public LogPropertiesSnapshot Properties { get; private set; } = LogPropertiesSnapshot.Empty;
+
+    public LogScopeNode? Scope { get; private set; }
+
     public long SequenceId { get; private set; }
 
-    public IFormatProvider FormatProvider { get; private set; } = CultureInfo.InvariantCulture;
+    public IFormatProvider FormatProvider => CultureInfo.InvariantCulture;
 
-    public ReadOnlySpan<char> Text
-        => _textBuffer is null ? ReadOnlySpan<char>.Empty : _textBuffer.AsSpan(0, _textLength);
+    public int ThreadId => _thread?.ManagedThreadId ?? 0;
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<char> ThreadName => _thread?.Name;
+
+    public ReadOnlySpan<char> Text => _textBuffer.AsSpan(0, _textLength);
+
+    public LogPropertiesReader Properties => _properties.AsReader();
+
+    /// <summary>
+    /// Gets the properties to change them.
+    /// </summary>
+    public ref LogProperties PropertyList => ref _properties;
+
+    public string? ExceptionText
+    {
+        get
+        {
+            // Several writers can read it at once only if they receive the same text
+            if (_exceptionText is null && Attachment is Exception exception)
+            {
+                try
+                {
+                    _exceptionText = exception.ToString();
+                }
+                catch (Exception toStringException)
+                {
+                    _exceptionText = $"{exception.GetType()} <ToString error: {toStringException.GetType().Name}>";
+                }
+            }
+
+            return _exceptionText;
+        }
+    }
+
     public void Initialize(
         LogThreadState thread,
         Logger logger,
         LogLevel level,
-        TimeProvider timeProvider,
+        LogMessageProcessor processor,
         long sequenceId,
-        LogScopeSnapshot scope,
         LogEventId eventId,
-        LogPropertiesSnapshot properties,
         object? attachment,
+        in LogProperties properties,
+        string? messageTemplate,
         bool isMarkup,
-        IFormatProvider formatProvider,
-        int initialTextCapacity)
+        int textCapacity)
     {
         LoggingThread = thread;
         NestingDepth = thread.Depth;
+        _thread = thread.Thread;
         Logger = logger;
         Level = level;
+        var timeProvider = processor.TimeProvider;
         Timestamp = timeProvider.GetUtcNow();
+        MonotonicTime = processor.IncludesMonotonicTime ? timeProvider.GetElapsedTime(0) : null;
+        CapturesValues = processor.CapturesValues;
         SequenceId = sequenceId;
-        Thread = thread.Thread;
-        Scope = scope;
+        Scope = LogScopeContext.Current;
         EventId = eventId;
-        Properties = properties;
         Attachment = attachment;
+        MessageTemplate = messageTemplate;
         IsMarkup = isMarkup;
-        FormatProvider = formatProvider;
-        _textLength = 0;
-        EnsureTextCapacity(initialTextCapacity);
+        if (properties.Count > 0)
+        {
+            _properties.AddRange(properties);
+        }
+
+        EnsureTextCapacity(Math.Max(DefaultTextCapacity, textCapacity));
     }
 
     /// <summary>
-    /// Makes this message tell that messages were dropped.
+    /// Clears the content and keeps the buffers.
     /// </summary>
-    public void InitializeDropNotice(long droppedCount, TimeProvider timeProvider)
-    {
-        using var properties = new LogProperties { ("DroppedMessages", droppedCount) };
-        Initialize(
-            LogThreadState.Current,
-            LogManager.InternalLogger,
-            LogLevel.Warn,
-            timeProvider,
-            LogManager.NextSequenceId(),
-            LogScopeSnapshot.Empty,
-            LogManager.MessagesDroppedEventId,
-            properties.Snapshot(),
-            attachment: null,
-            isMarkup: false,
-            CultureInfo.InvariantCulture,
-            initialTextCapacity: 0);
-        AppendFormatted(droppedCount);
-        AppendLiteral(" log messages were dropped because the logging queue was full");
-    }
-
     public void Reset()
     {
-        Scope.Dispose();
-        Scope = LogScopeSnapshot.Empty;
-
-        Properties.Dispose();
-        Properties = LogPropertiesSnapshot.Empty;
-
+        Writers = [];
+        NestingDepth = 0;
+        LoggingThread = null!;
+        CapturesValues = false;
         Logger = null!;
         Level = default;
         Timestamp = default;
-        EventId = LogEventId.Empty;
-        Thread = null!;
-        LoggingThread = null!;
+        MonotonicTime = null;
+        EventId = default;
         Attachment = null;
+        MessageTemplate = null;
         IsMarkup = false;
-        FormatProvider = CultureInfo.InvariantCulture;
-        Writers = [];
-        NestingDepth = 0;
+        Scope = null;
         SequenceId = 0;
+        _thread = null;
+        _exceptionText = null;
         _textLength = 0;
+        _properties.Reset();
     }
 
-    public void TrimRetainedTextBuffer(int? maxRetainedLength = null)
+    /// <summary>
+    /// Releases the buffers that are longer than a number of characters. The message must be reset before.
+    /// </summary>
+    public void TrimRetainedBuffers(int maxRetainedLength = DefaultMaxRetainedTextCapacity)
     {
-        var buffer = _textBuffer;
-        if (buffer is null)
+        if (_textBuffer is { } buffer && buffer.Length > maxRetainedLength)
         {
-            return;
-        }
-
-        var limit = maxRetainedLength ?? DefaultMaxRetainedTextCapacity;
-        if (limit <= 0)
-        {
-            ArrayPool<char>.Shared.Return(buffer);
             _textBuffer = null;
-            _textLength = 0;
-            return;
+            ArrayPool<char>.Shared.Return(buffer);
         }
 
-        if (buffer.Length <= limit)
+        if (_properties.BufferLength > maxRetainedLength * sizeof(char))
         {
-            return;
+            _properties.Dispose();
         }
-
-        ArrayPool<char>.Shared.Return(buffer);
-        _textBuffer = null;
-        _textLength = 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendLiteral(ReadOnlySpan<char> value)
+    public void AppendText(ReadOnlySpan<char> value)
     {
-        if (value.IsEmpty)
+        if (value.Length > _textBuffer!.Length - _textLength)
         {
-            return;
+            EnsureTextCapacity(checked(_textLength + value.Length));
         }
 
-        EnsureTextCapacity(_textLength + value.Length);
-        value.CopyTo(_textBuffer!.AsSpan(_textLength));
+        value.CopyTo(_textBuffer.AsSpan(_textLength));
         _textLength += value.Length;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendLiteral(string value)
-        => AppendLiteral(value.AsSpan());
-
-    public void AppendLiteral(ReadOnlySpan<byte> utf8Value)
+    public void AppendText(ReadOnlySpan<char> value, int alignment)
     {
-        if (utf8Value.IsEmpty)
+        var start = _textLength;
+        AppendText(value);
+        if (alignment != 0)
         {
-            return;
-        }
-
-        var charCount = Encoding.UTF8.GetCharCount(utf8Value);
-        EnsureTextCapacity(_textLength + charCount);
-        _textLength += Encoding.UTF8.GetChars(utf8Value, _textBuffer!.AsSpan(_textLength));
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
-        => AppendAligned(value, alignment);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted(string value, int alignment)
-        => AppendAligned(value.AsSpan(), alignment);
-
-    [SkipLocalsInit]
-    public void AppendFormatted(ReadOnlySpan<byte> utf8Value, int alignment)
-    {
-        if (utf8Value.IsEmpty)
-        {
-            return;
-        }
-
-        var charCount = Encoding.UTF8.GetCharCount(utf8Value);
-        if (charCount <= 256)
-        {
-            Span<char> stackBuffer = stackalloc char[256];
-            var written = Encoding.UTF8.GetChars(utf8Value, stackBuffer);
-            AppendAligned(stackBuffer[..written], alignment);
-            return;
-        }
-
-        var rented = ArrayPool<char>.Shared.Rent(charCount);
-        try
-        {
-            var written = Encoding.UTF8.GetChars(utf8Value, rented);
-            AppendAligned(rented.AsSpan(0, written), alignment);
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(rented);
+            AlignText(start, alignment);
         }
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted(bool value)
-        => AppendLiteral(value ? bool.TrueString : bool.FalseString);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted(bool value, int alignment)
-        => AppendAligned((value ? bool.TrueString : bool.FalseString).AsSpan(), alignment);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted<T>(T value) where T : unmanaged, ISpanFormattable
-        => AppendFormatted(value, alignment: 0, format: null);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
-        => AppendFormatted(value, alignment, format: null);
-
-    public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
+    /// <summary>
+    /// Appends a UTF-8 text.
+    /// </summary>
+    /// <returns>The offset of the appended text.</returns>
+    public int AppendText(ReadOnlySpan<byte> utf8Value, int alignment)
     {
-        // The value is formatted in place, then moved when it needs padding on its left
+        var start = _textLength;
+        EnsureTextCapacity(checked(start + Encoding.UTF8.GetCharCount(utf8Value)));
+        _textLength += Encoding.UTF8.GetChars(utf8Value, _textBuffer.AsSpan(start));
+        if (alignment != 0)
+        {
+            AlignText(start, alignment);
+        }
+
+        return start;
+    }
+
+    /// <summary>
+    /// Appends a value, and adds it as a property if a name is given.
+    /// </summary>
+    public void AppendValue<T>(T value, int alignment, string? format, string? propertyName) where T : ISpanFormattable?
+    {
+        if (value is null)
+        {
+            AlignText(_textLength, alignment);
+            if (!string.IsNullOrEmpty(propertyName))
+            {
+                _properties.AddNull(propertyName);
+            }
+
+            return;
+        }
+
+        var start = _textLength;
+        var isFormatted = FormatValue(value, format);
+        if (!string.IsNullOrEmpty(propertyName))
+        {
+            var kind = LogPropertyKinds.Of<T>();
+            if (isFormatted && string.IsNullOrEmpty(format) && LogPropertyKinds.GetFormat(kind) is null)
+            {
+                // The property has the same text
+                _properties.AddText(propertyName, _textBuffer.AsSpan(start, _textLength - start), kind);
+            }
+            else
+            {
+                _properties.AddValue(propertyName, value);
+            }
+        }
+
+        if (alignment != 0)
+        {
+            AlignText(start, alignment);
+        }
+    }
+
+    public void AppendValue<T>(T? value, int alignment, string? format, string? propertyName) where T : unmanaged, ISpanFormattable
+    {
+        if (value.HasValue)
+        {
+            AppendValue(value.GetValueOrDefault(), alignment, format, propertyName);
+        }
+        else
+        {
+            AppendValue((ISpanFormattable?)null, alignment, format, propertyName);
+        }
+    }
+
+    public void CaptureProperty(string? name, string? value)
+    {
+        if (!string.IsNullOrEmpty(name))
+        {
+            _properties.Add(name, value);
+        }
+    }
+
+    public void CaptureProperty(string? name, ReadOnlySpan<char> value)
+    {
+        if (!string.IsNullOrEmpty(name))
+        {
+            _properties.Add(name, value);
+        }
+    }
+
+    private bool FormatValue<T>([DisallowNull] T value, string? format) where T : ISpanFormattable?
+    {
+        // The value is formatted in place
         var start = _textLength;
         try
         {
             int charsWritten;
-            while (!value.TryFormat(_textBuffer.AsSpan(start), out charsWritten, format, FormatProvider))
+            while (!LogValueFormatter.TryFormat(value, _textBuffer.AsSpan(start), out charsWritten, format))
             {
-                GrowForFormattedValue();
+                var available = _textBuffer!.Length - start;
+                if (available > MaxFormattedValueLength)
+                {
+                    throw new FormatException("The formatted value is too long.");
+                }
+
+                EnsureTextCapacity(start + Math.Max(DefaultTextCapacity, available * 2));
             }
 
             if ((uint)charsWritten > (uint)(_textBuffer!.Length - start))
@@ -254,131 +309,61 @@ internal sealed class LogMessageInternal
             }
 
             _textLength = start + charsWritten;
+            return true;
         }
         catch (Exception exception)
         {
             // An invalid format or a failing custom type must not make a log call throw
             _textLength = start;
-            AppendLiteral("<format error: ");
-            AppendLiteral(exception.GetType().Name);
-            AppendLiteral(">");
-        }
-
-        var padding = Math.Abs((long)alignment) - (_textLength - start);
-        if (padding > 0)
-        {
-            var length = _textLength - start;
-            AppendSpaces((int)padding);
-            if (alignment > 0)
-            {
-                _textBuffer.AsSpan(start, length).CopyTo(_textBuffer.AsSpan(start + (int)padding));
-                _textBuffer.AsSpan(start, (int)padding).Fill(' ');
-            }
+            AppendText("<format error: ");
+            AppendText(exception.GetType().Name);
+            AppendText(">");
+            return false;
         }
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted<T>(T? value) where T : unmanaged, ISpanFormattable
+    /// <summary>
+    /// Adds spaces before or after the end of the text.
+    /// </summary>
+    private void AlignText(int start, int alignment)
     {
-        if (value.HasValue)
+        var length = _textLength - start;
+        var width = Math.Min(Math.Abs((long)alignment), MaxFormattedValueLength);
+        if (width <= length)
         {
-            AppendFormatted(value.Value);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted<T>(T? value, int alignment) where T : unmanaged, ISpanFormattable
-    {
-        if (value.HasValue)
-        {
-            AppendFormatted(value.Value, alignment);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendFormatted<T>(T? value, int alignment, string? format) where T : unmanaged, ISpanFormattable
-    {
-        if (value.HasValue)
-        {
-            AppendFormatted(value.Value, alignment, format);
-        }
-    }
-
-    private void GrowForFormattedValue()
-    {
-        var available = _textBuffer!.Length - _textLength;
-        if (available > MaxFormattedValueLength)
-        {
-            throw new FormatException("The formatted value is too long.");
+            return;
         }
 
-        EnsureTextCapacity(_textLength + Math.Max(DefaultTextCapacity, available * 2));
+        var padding = (int)width - length;
+        EnsureTextCapacity(checked(_textLength + padding));
+        var text = _textBuffer.AsSpan(start, (int)width);
+        if (alignment > 0)
+        {
+            text[..length].CopyTo(text[padding..]);
+            text[..padding].Fill(' ');
+        }
+        else
+        {
+            text[length..].Fill(' ');
+        }
+
+        _textLength += padding;
     }
 
     private void EnsureTextCapacity(int requiredLength)
     {
-        if (requiredLength <= 0)
-        {
-            requiredLength = DefaultTextCapacity;
-        }
-
         var buffer = _textBuffer;
-        if (buffer is null)
-        {
-            _textBuffer = ArrayPool<char>.Shared.Rent(Math.Max(DefaultTextCapacity, requiredLength));
-            return;
-        }
-
-        if (buffer.Length >= requiredLength)
+        if (buffer is not null && buffer.Length >= requiredLength)
         {
             return;
         }
 
-        var newBuffer = ArrayPool<char>.Shared.Rent(Math.Max(buffer.Length * 2, requiredLength));
-        buffer.AsSpan(0, _textLength).CopyTo(newBuffer);
-        ArrayPool<char>.Shared.Return(buffer);
+        var newBuffer = ArrayPool<char>.Shared.Rent(buffer is null ? requiredLength : Math.Max(buffer.Length * 2, requiredLength));
         _textBuffer = newBuffer;
-    }
-
-    private void AppendAligned(ReadOnlySpan<char> value, int alignment)
-    {
-        if (alignment == 0)
+        if (buffer is not null)
         {
-            AppendLiteral(value);
-            return;
+            buffer.AsSpan(0, _textLength).CopyTo(newBuffer);
+            ArrayPool<char>.Shared.Return(buffer);
         }
-
-        var width = Math.Abs(alignment);
-        var padding = width - value.Length;
-        if (padding <= 0)
-        {
-            AppendLiteral(value);
-            return;
-        }
-
-        EnsureTextCapacity(_textLength + width);
-        if (alignment > 0)
-        {
-            AppendSpaces(padding);
-            AppendLiteral(value);
-        }
-        else
-        {
-            AppendLiteral(value);
-            AppendSpaces(padding);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void AppendSpaces(int count)
-    {
-        if (count <= 0)
-        {
-            return;
-        }
-
-        EnsureTextCapacity(_textLength + count);
-        _textBuffer!.AsSpan(_textLength, count).Fill(' ');
-        _textLength += count;
     }
 }

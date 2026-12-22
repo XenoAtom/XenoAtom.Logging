@@ -1,0 +1,295 @@
+// Copyright (c) Alexandre Mutel. All rights reserved.
+// Licensed under the BSD-Clause 2 license.
+// See license.txt file in the project root for full license information.
+
+using System.Net;
+
+namespace XenoAtom.Logging.Tests;
+
+[TestClass]
+public class LogMessageBuilderTests
+{
+    [TestInitialize]
+    public void Initialize() => LogManager.Shutdown();
+
+    [TestCleanup]
+    public void Cleanup() => LogManager.Shutdown();
+
+    [TestMethod]
+    public void Builder_LogsTextAndProperties()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+
+        var builder = new LogMessageBuilder(logger, LogLevel.Warn, new LogEventId(3, "Evt"), "attached", "template");
+        Assert.IsTrue(builder.IsEnabled);
+        builder.AppendLiteral("a");
+        builder.AppendLiteral("é"u8);
+        builder.AppendFormatted("b", alignment: 3);
+        builder.AppendFormatted(7, alignment: -3, format: "D2");
+        builder.AppendProperty("hex", 255, format: "X");
+        builder.AppendProperty("none", (int?)null);
+        builder.AppendProperty("flag", true);
+        builder.AddProperty("span", "xyz".AsSpan(1));
+        using (var more = new LogProperties { ("more", 1L) })
+        {
+            builder.AddProperties(more);
+        }
+
+        Assert.IsEmpty(writer.Messages);
+        builder.Log();
+        builder.Log();
+        Assert.IsFalse(builder.IsEnabled);
+        builder.AppendLiteral("ignored");
+
+        var message = writer.Messages.Single();
+        Assert.AreEqual("aé  b07 FFTrue", message.Text);
+        Assert.AreEqual("hex=255:Integer none=null:Null flag=True:Boolean span=yz:Text more=1:Integer", message.Properties);
+        Assert.AreEqual("template", message.Template);
+        Assert.AreEqual("attached", message.Attachment);
+    }
+
+    [TestMethod]
+    public void Builder_DoesNothing_WhenLevelIsDisabled()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.RootLogger.MinimumLevel = LogLevel.Warn);
+
+        var builder = new LogMessageBuilder(logger, LogLevel.Info);
+        Assert.IsFalse(builder.IsEnabled);
+        builder.AppendLiteral("text");
+        builder.AppendFormatted(1);
+        builder.AddProperty("a", 1);
+        builder.Log();
+
+        Assert.IsEmpty(writer.Messages);
+    }
+
+    [TestMethod]
+    public void Log_WithLevel_LogsAtLevel()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.RootLogger.MinimumLevel = LogLevel.Info);
+        using var properties = new LogProperties { ("id", 1) };
+
+        foreach (var level in new[] { LogLevel.Debug, LogLevel.Info, LogLevel.Error })
+        {
+            logger.Log(level, "text");
+            logger.Log(level, $"value {42}");
+            logger.Log(level, properties, $"value {42}");
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { "Info text ", "Info value 42 ", "Info value 42 id=1:Integer", "Error text ", "Error value 42 ", "Error value 42 id=1:Integer" },
+            writer.Messages.Select(static x => $"{x.Level} {x.Text} {x.Properties}").ToArray());
+
+        // These are not levels of messages
+        logger.Log(LogLevel.All, "all");
+        logger.Log(LogLevel.None, "none");
+        logger.Log((LogLevel)100, "unknown");
+        logger.Log((LogLevel)(-1), "negative");
+        Assert.HasCount(6, writer.Messages);
+    }
+
+    [TestMethod]
+    public void InterpolatedValues_AreProperties_OnlyWhenEnabled()
+    {
+        var writer = new CaptureWriter();
+        var userId = 42;
+        string? name = null;
+        var date = new DateTime(2026, 12, 22, 1, 2, 3, DateTimeKind.Utc);
+
+        Start(writer).Info($"User {userId}");
+        Start(writer, config => config.CaptureInterpolatedValues = true).Info($"User {userId:X4} {name}{"utf8"u8} at {date:yyyy}");
+
+        Assert.AreEqual("", writer.Messages[0].Properties);
+        Assert.AreEqual("User 002A utf8 at 2026", writer.Messages[1].Text);
+        Assert.AreEqual("userId=42:Integer name=null:Null \"utf8\"u8=utf8:Text date=2026-12-22T01:02:03.0000000Z:DateTime", writer.Messages[1].Properties);
+    }
+
+    [TestMethod]
+    public void InterpolatedValues_AcceptSpanFormattableObjects()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        IPAddress? missing = null;
+
+        logger.Info($"From {IPAddress.Loopback} to {missing}. {DayOfWeek.Friday} {new Version(1, 2),5}");
+
+        Assert.AreEqual("From 127.0.0.1 to . Friday   1.2", writer.Messages[0].Text);
+    }
+
+    [TestMethod]
+    public void FailingValues_DoNotMakeLogCallsThrow()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        using var properties = new LogProperties { ("bad", new FailingValue()), ("good", 1) };
+
+        logger.Info(properties, $"[{new FailingValue()}] [{42:Q}] [{1}]");
+
+        Assert.AreEqual("[<format error: InvalidOperationException>] [<format error: FormatException>] [1]", writer.Messages[0].Text);
+        Assert.AreEqual("bad=<format error: InvalidOperationException>:Text good=1:Integer", writer.Messages[0].Properties);
+    }
+
+    [TestMethod]
+    public void MonotonicTime_IsSet_OnlyWhenEnabled()
+    {
+        var writer = new CaptureWriter();
+        Start(writer).Info("without");
+        var logger = Start(writer, config => config.IncludeMonotonicTime = true);
+        logger.Info("first");
+        logger.Info("second");
+
+        Assert.IsNull(writer.Messages[0].MonotonicTime);
+        Assert.IsNotNull(writer.Messages[1].MonotonicTime);
+        Assert.IsTrue(writer.Messages[2].MonotonicTime >= writer.Messages[1].MonotonicTime);
+    }
+
+    [TestMethod]
+    public void LogCalls_DoNotAllocate()
+    {
+        var logger = Start(new NullWriter());
+        var date = new DateTime(2026, 12, 22);
+        var values = new (string Name, Action Log)[]
+        {
+            ("text", () => logger.Info("text")),
+            ("interpolated", () => logger.Info($"values {1} {2.5} {"text"} {true} {date:O}")),
+            ("enum", () => logger.Info($"value {DayOfWeek.Friday}")),
+            ("properties", () =>
+            {
+                using var properties = new LogProperties { ("id", 1), ("day", DayOfWeek.Friday), ("name", "Ada"), ("date", date) };
+                logger.Info(properties, "text");
+            }),
+            ("builder", () =>
+            {
+                var builder = new LogMessageBuilder(logger, LogLevel.Info);
+                builder.AppendProperty("id", 42);
+                builder.AddProperty("ratio", 0.5);
+                builder.Log();
+            }),
+        };
+
+        foreach (var (name, log) in values)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                log();
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++)
+            {
+                log();
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.IsLessThan(1000, allocated, $"{name}: {allocated} bytes for 1000 messages");
+        }
+    }
+
+    [TestMethod]
+    public async Task Scopes_FlowToChildTasks_AndStayUnchanged()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task child;
+
+        var outerProperties = new LogProperties { ("outer", 1) };
+        using (logger.BeginScope(outerProperties))
+        {
+            // The scope has its own copy
+            outerProperties.Dispose();
+            child = Task.Run(async () =>
+            {
+                using (logger.BeginScope(new LogProperties { ("inner", 2) }))
+                {
+                    await release.Task;
+                    logger.Info("child");
+                }
+
+                logger.Info("child after inner");
+            });
+            logger.Info("parent");
+        }
+
+        logger.Info("parent after outer");
+        release.SetResult();
+        await child;
+
+        CollectionAssert.AreEquivalent(
+            new[] { "parent|outer=1:Integer", "parent after outer|", "child|outer=1:Integer|inner=2:Integer", "child after inner|" },
+            writer.Messages.Select(static x => $"{x.Text}|{x.Scopes}").ToArray());
+    }
+
+    private static Logger Start(LogWriter writer, Action<LogManagerConfig>? configure = null)
+    {
+        LogManager.Shutdown();
+        var config = new LogManagerConfig { RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { writer } } };
+        configure?.Invoke(config);
+        LogManager.Initialize(config);
+        return LogManager.GetLogger("Tests.Builder");
+    }
+
+    private readonly struct FailingValue : ISpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => throw new InvalidOperationException();
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+            => throw new InvalidOperationException();
+    }
+
+    private sealed class NullWriter : LogWriter
+    {
+        protected override void Log(LogMessage logMessage)
+        {
+        }
+    }
+
+    private sealed class CaptureWriter : LogWriter
+    {
+        public List<CapturedMessage> Messages { get; } = [];
+
+        protected override void Log(LogMessage logMessage)
+        {
+            var scopes = new List<string>();
+            for (var i = 0; i < logMessage.Scope.Count; i++)
+            {
+                scopes.Add(Describe(logMessage.Scope[i]));
+            }
+
+            lock (Messages)
+            {
+                Messages.Add(new CapturedMessage(
+                    logMessage.Level,
+                    logMessage.Text.ToString(),
+                    Describe(logMessage.Properties),
+                    string.Join('|', scopes),
+                    logMessage.MessageTemplate,
+                    logMessage.Attachment,
+                    logMessage.MonotonicTime));
+            }
+        }
+
+        private static string Describe(LogPropertiesReader properties)
+        {
+            var list = new List<string>();
+            foreach (var property in properties)
+            {
+                list.Add($"{property.Name}={property.Value}:{property.Kind}");
+            }
+
+            return string.Join(' ', list);
+        }
+    }
+
+    private sealed record CapturedMessage(
+        LogLevel Level,
+        string Text,
+        string Properties,
+        string Scopes,
+        string? Template,
+        object? Attachment,
+        TimeSpan? MonotonicTime);
+}

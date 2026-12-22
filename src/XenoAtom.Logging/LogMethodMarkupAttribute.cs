@@ -48,4 +48,14 @@ public sealed class LogMethodMarkupAttribute : Attribute
     /// Gets or sets the event name. When not specified, the method name is used.
     /// </summary>
     public string? EventName { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether each parameter is also added as a property of the message. The default is
+    /// <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    /// The property has the name written in the template, or else the name of the parameter, and keeps the kind of its value. The
+    /// logger, the exception and the properties of a <see cref="LogProperties"/> parameter are not concerned.
+    /// </remarks>
+    public bool CaptureParameters { get; set; } = true;
 }

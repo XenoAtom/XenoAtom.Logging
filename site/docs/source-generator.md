@@ -6,7 +6,7 @@ title: "Source-generated Logging"
 
 `XenoAtom.Logging` includes source generators and analyzers embedded in the core package.
 
-This generator covers two features:
+They cover these features:
 
 - `[LogMethod]`: generates strongly-typed logging methods from message templates.
 - `[LogMethodMarkup]`: same as `[LogMethod]`, but generated methods mark the message as markup.
@@ -43,14 +43,24 @@ public static partial class AppLogs
 
 `[LogMethodMarkup]` requires the `XenoAtom.Logging.Terminal` package, because generated code routes through the terminal markup APIs.
 
-The generator emits method implementations that:
-
-- perform a level check (`logger.IsEnabled(level)`)
-- construct optional `LogEventId`
-- call the matching generated `LoggerExtensions` method (`[LogMethod]`) or `LoggerMarkupExtensions.LogMarkup` (`[LogMethodMarkup]`)
-- emit interpolation code derived from the compile-time template
+The generated method checks the level first, then writes the text and the properties directly into the message, with a
+[`LogMessageBuilder`](messages.md#build-a-message-piece-by-piece). The template is parsed at compile time only.
 
 `[LogMethodMarkup]` sets the message markup flag (`LogMessage.IsMarkup = true`), so terminal sinks can render markup while file/stream/json sinks keep stripping tags as documented.
+
+## Parameters
+
+The first parameter is the logger. The others are:
+
+- An exception, nullable or not: it becomes the exception of the message.
+- A `LogProperties`: its properties are added to the message.
+- Any other parameter: it is formatted where the template uses it, and added as a typed property, even if the template does not
+  use it. The name of the property is written as in the template, or else as in the signature. Set `CaptureParameters = false` on
+  the attribute to have the text only.
+
+With `UserConnected(logger, 42, "::1")` above, the text is `User 42 connected from ::1`, the properties are `userId` (an integer)
+and `ip`, and `LogMessage.MessageTemplate` is `User {userId} connected from {ip}`. The template identifies the messages of the same
+kind. It is not set by `[LogMethodMarkup]`.
 
 ## Message template rules
 
@@ -60,7 +70,7 @@ The generator emits method implementations that:
 
 ## Analyzer diagnostics
 
-- `XLG0100`: placeholder parameter type may allocate during generated logging.
+- `XLG0100`: the type of a parameter that is formatted may allocate during generated logging.
   - Preferred types: `string`, `bool`, unmanaged `ISpanFormattable` values.
 
 ## Generator diagnostics

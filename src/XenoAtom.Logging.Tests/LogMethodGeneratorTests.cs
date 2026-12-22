@@ -47,8 +47,8 @@ public class LogMethodGeneratorTests
         AssertCompilationSuccess(outputCompilation);
 
         var generated = GetGeneratedSource(driver);
-        Assert.IsTrue(generated.Contains("global::XenoAtom.Logging.LoggerExtensions.Info(logger", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("$\"User {userId} connected\"", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("new global::XenoAtom.Logging.LogMessageBuilder(logger, global::XenoAtom.Logging.LogLevel.Info", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("AppendProperty(\"userId\", userId)", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -99,8 +99,8 @@ public class LogMethodGeneratorTests
 
         var generated = GetGeneratedSource(driver);
         Assert.IsTrue(generated.Contains("new global::XenoAtom.Logging.LogEventId(42, \"FailureEvent\")", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("global::XenoAtom.Logging.LoggerExtensions.Error(logger", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("exception, properties", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("exception, \"Failure for {id}\"", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("AddProperties(properties)", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -127,7 +127,8 @@ public class LogMethodGeneratorTests
         var generated = GetGeneratedSource(driver);
         Assert.IsTrue(generated.Contains("new global::XenoAtom.Logging.LogEventId(42, \"FailureEvent\")", StringComparison.Ordinal));
         Assert.IsTrue(generated.Contains("global::XenoAtom.Logging.LoggerMarkupExtensions.LogMarkup(logger, global::XenoAtom.Logging.LogLevel.Error", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("exception, properties", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("AddRange(properties)", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("__properties, exception", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -149,6 +150,30 @@ public class LogMethodGeneratorTests
         var analyzer = new LogMethodAllocationAnalyzer();
         var diagnostics = compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(analyzer)).GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult();
         Assert.IsTrue(diagnostics.Any(static d => d.Id == "XLG0100"));
+    }
+
+    [TestMethod]
+    [DataRow("", 1)]
+    [DataRow(", CaptureParameters = false", 0)]
+    public void Analyzer_ReportsAllocationRisk_ForCapturedObjectOnly(string options, int expectedCount)
+    {
+        var compilation = CreateCompilation(
+            $$"""
+            using System;
+            using XenoAtom.Logging;
+
+            namespace Demo;
+
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "Payload"{{options}})]
+                private static partial void Payload(Logger logger, Exception? error, LogProperties properties, object payload, int count);
+            }
+            """);
+
+        var analyzer = new LogMethodAllocationAnalyzer();
+        var diagnostics = compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(analyzer)).GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(expectedCount, diagnostics.Count(static d => d.Id == "XLG0100"));
     }
 
     [TestMethod]
@@ -474,6 +499,74 @@ public class LogMethodGeneratorTests
         Assert.IsTrue(writer.Messages[0].IsMarkup);
     }
 
+    [TestMethod]
+    public void GeneratedMethods_AddParametersAsTypedProperties()
+    {
+        var messages = InvokeGenerated(
+            """
+            using System;
+            using XenoAtom.Logging;
+
+            namespace Demo;
+
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Warn, "Disk {Path} at {usage,6:F1}% ({usage}) {{raw}} {isFull}", EventId = 7)]
+                public static partial void Disk(Logger logger, Exception? error, string path, double usage, bool isFull, int? retries, LogProperties extra);
+
+                [LogMethod(LogLevel.Info, "User {userId}", CaptureParameters = false)]
+                public static partial void NotCaptured(Logger logger, int userId);
+
+                [LogMethodMarkup(LogLevel.Info, "[red]{Text}[/]")]
+                public static partial void Markup(Logger logger, string text, long size);
+
+                [LogMethod(LogLevel.Info, "{class} {builder} {day:yyyy}")]
+                public static partial void Names(Logger logger, int @class, string? builder, DateOnly day);
+            }
+
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger)
+                {
+                    using var extra = new LogProperties { ("host", "a") };
+                    GeneratedLogs.Disk(logger, new InvalidOperationException("boom"), "/var", 97.26, true, null, extra);
+                    GeneratedLogs.NotCaptured(logger, 1);
+                    GeneratedLogs.Markup(logger, "[x]", 12);
+                    GeneratedLogs.Names(logger, 3, null, new DateOnly(2026, 12, 22));
+                }
+            }
+            """);
+
+        Assert.AreEqual(4, messages.Count);
+        Assert.AreEqual("Disk /var at   97.3% (97.26) {raw} True", messages[0].Text);
+        Assert.AreEqual("Disk {Path} at {usage,6:F1}% ({usage}) {{raw}} {isFull}", messages[0].Template);
+        Assert.AreEqual("Path=/var:Text usage=97.26:FloatingPoint isFull=True:Boolean retries=null:Null host=a:Text", messages[0].Properties);
+        Assert.IsInstanceOfType<InvalidOperationException>(messages[0].Exception);
+
+        Assert.AreEqual("User 1", messages[1].Text);
+        Assert.AreEqual("", messages[1].Properties);
+
+        Assert.AreEqual("[red][[x]][/]", messages[2].Text);
+        Assert.IsTrue(messages[2].IsMarkup);
+        Assert.AreEqual("Text=[x]:Text size=12:Integer", messages[2].Properties);
+
+        Assert.AreEqual("3  2026", messages[3].Text);
+        Assert.AreEqual("class=3:Integer builder=null:Null day=2026-12-22:Date", messages[3].Properties);
+    }
+
+    private static List<RuntimeCaptureMessage> InvokeGenerated(string source)
+    {
+        _ = RunGenerator(CreateCompilation(source), out var outputCompilation, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        var invoke = EmitAssembly(outputCompilation).GetType("Demo.RuntimeInvoker")!.GetMethod("Invoke")!;
+
+        var writer = new RuntimeCaptureWriter();
+        LogManager.Initialize(new LogManagerConfig { RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { writer } } });
+        invoke.Invoke(null, [LogManager.GetLogger("Tests.Generated")]);
+        LogManager.Shutdown();
+        return writer.Messages;
+    }
+
     private static GeneratorDriver RunGenerator(
         CSharpCompilation compilation,
         out CSharpCompilation outputCompilation,
@@ -583,9 +676,20 @@ public class LogMethodGeneratorTests
 
         protected override void Log(LogMessage logMessage)
         {
-            Messages.Add(new RuntimeCaptureMessage(logMessage.Text.ToString(), logMessage.IsMarkup));
+            var properties = new List<string>();
+            foreach (var property in logMessage.Properties)
+            {
+                properties.Add($"{property.Name}={property.Value}:{property.Kind}");
+            }
+
+            Messages.Add(new RuntimeCaptureMessage(
+                logMessage.Text.ToString(),
+                logMessage.IsMarkup,
+                logMessage.MessageTemplate,
+                logMessage.Exception,
+                string.Join(' ', properties)));
         }
     }
 
-    private readonly record struct RuntimeCaptureMessage(string Text, bool IsMarkup);
+    private readonly record struct RuntimeCaptureMessage(string Text, bool IsMarkup, string? Template, Exception? Exception, string Properties);
 }

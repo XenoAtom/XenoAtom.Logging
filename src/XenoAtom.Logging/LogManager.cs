@@ -43,8 +43,6 @@ public sealed class LogManager
 
     internal static LogEventId MessagesDroppedEventId { get; } = new(1, "MessagesDropped");
 
-    internal static long NextSequenceId() => _instance?._processor.NextSequenceId() ?? 0;
-
     /// <summary>
     /// Initializes the logging system using the default synchronous processor.
     /// </summary>

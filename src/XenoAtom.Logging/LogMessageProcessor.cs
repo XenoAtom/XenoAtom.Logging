@@ -17,6 +17,8 @@ internal abstract class LogMessageProcessor
     private protected LogMessageProcessor(LogManagerConfig config)
     {
         TimeProvider = config.TimeProvider;
+        IncludesMonotonicTime = config.IncludeMonotonicTime;
+        CapturesValues = config.CaptureInterpolatedValues;
         FlushLevel = config.FlushLevel;
         ShutdownTimeout = config.ShutdownTimeout;
         Errors = new LogErrorReporter(() => config.ErrorHandler);
@@ -24,6 +26,10 @@ internal abstract class LogMessageProcessor
     }
 
     public TimeProvider TimeProvider { get; }
+
+    public bool IncludesMonotonicTime { get; }
+
+    public bool CapturesValues { get; }
 
     /// <summary>
     /// Gets the level from which writers are flushed right after a message.
@@ -40,6 +46,27 @@ internal abstract class LogMessageProcessor
     public abstract long DroppedCount { get; }
 
     public long NextSequenceId() => Interlocked.Increment(ref _sequenceId.Value);
+
+    /// <summary>
+    /// Makes a message tell that messages were dropped.
+    /// </summary>
+    protected void InitializeDropNotice(LogMessageInternal message, long droppedCount)
+    {
+        message.Initialize(
+            LogThreadState.Current,
+            LogManager.InternalLogger,
+            LogLevel.Warn,
+            this,
+            NextSequenceId(),
+            LogManager.MessagesDroppedEventId,
+            attachment: null,
+            properties: default,
+            "{DroppedMessages} log messages were dropped because the logging queue was full",
+            isMarkup: false,
+            textCapacity: 0);
+        message.AppendValue(droppedCount, alignment: 0, format: null, "DroppedMessages");
+        message.AppendText(" log messages were dropped because the logging queue was full");
+    }
 
     /// <summary>
     /// Gets a message to fill, or counts a dropped message.

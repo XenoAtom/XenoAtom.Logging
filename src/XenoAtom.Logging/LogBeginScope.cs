@@ -7,33 +7,23 @@ namespace XenoAtom.Logging;
 /// <summary>
 /// Represents a scope handle returned by <see cref="Logger.BeginScope(LogProperties)"/>.
 /// </summary>
-public struct LogBeginScope : IDisposable
+public readonly struct LogBeginScope : IDisposable
 {
-    private readonly LogBeginScopeToken _token;
-    private bool _disposed;
+    private readonly LogScopeNode? _node;
 
-    internal LogBeginScope(LogBeginScopeToken token)
+    internal LogBeginScope(LogScopeNode node)
     {
-        _token = token;
-        _disposed = false;
+        _node = node;
     }
 
     /// <summary>
-    /// Ends the scope.
+    /// Ends the scope. Another call does nothing.
     /// </summary>
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        var node = _token.Node;
-        if (node is not null)
+        if (_node is { IsEnded: false } node)
         {
             LogScopeContext.Pop(node);
         }
-
-        _disposed = true;
     }
 }

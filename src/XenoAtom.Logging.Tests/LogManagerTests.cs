@@ -303,7 +303,7 @@ public class LogManagerTests
         using var scopeProperties = new LogProperties { ("ScopeId", 7) };
         using (logger.BeginScope(scopeProperties))
         {
-            logger.Error(new LogEventId(12, "Evt"), exception, "payload", properties);
+            logger.Error(new LogEventId(12, "Evt"), exception, properties, "payload");
         }
 
         properties.Dispose();
@@ -576,7 +576,7 @@ public class LogManagerTests
                     logMessage.Attachment,
                     logMessage.IsMarkup,
                     logMessage.Timestamp,
-                    logMessage.Thread.ManagedThreadId));
+                    logMessage.ThreadId));
         }
     }
 

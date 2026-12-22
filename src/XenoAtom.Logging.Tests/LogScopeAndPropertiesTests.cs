@@ -33,7 +33,7 @@ public class LogScopeAndPropertiesTests
             ("Name", "Ada"),
         };
 
-        logger.Info("hello", properties);
+        logger.Info(properties, "hello");
 
         Assert.AreEqual(1, writer.Messages.Count);
         var message = writer.Messages[0];
@@ -79,7 +79,7 @@ public class LogScopeAndPropertiesTests
         var logger = LogManager.GetLogger("Tests.Properties.Contains");
 
         var properties = new LogProperties { ("UserId", 42), ("Name", "Ada") };
-        logger.Info("hello", properties);
+        logger.Info(properties, "hello");
 
         Assert.AreEqual(1, writer.MatchCount);
     }
@@ -92,12 +92,12 @@ public class LogScopeAndPropertiesTests
         LogManager.Initialize(config);
         var logger = LogManager.GetLogger("Tests.Properties.AllLevels");
 
-        logger.Trace("trace", new LogProperties { ("Level", "Trace") });
-        logger.Debug("debug", new LogProperties { ("Level", "Debug") });
-        logger.Info("info", new LogProperties { ("Level", "Info") });
-        logger.Warn("warn", new LogProperties { ("Level", "Warn") });
-        logger.Error("error", new LogProperties { ("Level", "Error") });
-        logger.Fatal("fatal", new LogProperties { ("Level", "Fatal") });
+        logger.Trace(new LogProperties { ("Level", "Trace") }, "trace");
+        logger.Debug(new LogProperties { ("Level", "Debug") }, "debug");
+        logger.Info(new LogProperties { ("Level", "Info") }, "info");
+        logger.Warn(new LogProperties { ("Level", "Warn") }, "warn");
+        logger.Error(new LogProperties { ("Level", "Error") }, "error");
+        logger.Fatal(new LogProperties { ("Level", "Fatal") }, "fatal");
 
         Assert.AreEqual(6, writer.Messages.Count);
         CollectionAssert.AreEqual(
@@ -106,7 +106,7 @@ public class LogScopeAndPropertiesTests
     }
 
     [TestMethod]
-    public void OutOfOrderScopeDispose_DoesNotDropActiveScopeStack()
+    public void OutOfOrderScopeDispose_KeepsScopeUntilInnerOneEnds()
     {
         var writer = new ScopeAndPropertiesWriter();
         LogManager.Initialize(CreateConfig(writer));
@@ -116,7 +116,7 @@ public class LogScopeAndPropertiesTests
         var deferredRequestScope = requestScope;
         var operationScope = logger.BeginScope(new LogProperties { ("Operation", "Import") });
 
-        requestScope.Dispose(); // Out-of-order dispose must not clear active stack.
+        requestScope.Dispose(); // The inner scope is still active, with the ones around it
         logger.Info("before-pop");
 
         operationScope.Dispose();
@@ -127,7 +127,7 @@ public class LogScopeAndPropertiesTests
 
         Assert.AreEqual(3, writer.Messages.Count);
         Assert.AreEqual(2, writer.Messages[0].Scopes.Length);
-        Assert.AreEqual(1, writer.Messages[1].Scopes.Length);
+        Assert.AreEqual(0, writer.Messages[1].Scopes.Length);
         Assert.AreEqual(0, writer.Messages[2].Scopes.Length);
     }
 

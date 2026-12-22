@@ -23,9 +23,9 @@ internal sealed class LogMessageAsyncProcessor : LogMessageProcessor
                 config.AsyncFlushInterval,
                 config.AsyncFlushOnIdle,
                 config.FlushLevel,
-                config.ShutdownTimeout,
-                config.TimeProvider),
-            Errors);
+                config.ShutdownTimeout),
+            Errors,
+            InitializeDropNotice);
     }
 
     public override long DroppedCount => _worker.DroppedCount;

@@ -48,12 +48,11 @@ public sealed partial class Logger
     /// <summary>
     /// Begins a logging scope that appends <paramref name="properties"/> to subsequent log messages.
     /// </summary>
-    /// <param name="properties">The scope properties.</param>
+    /// <param name="properties">The scope properties, which are copied.</param>
     /// <returns>A scope token that must be disposed to close the scope.</returns>
     public LogBeginScope BeginScope(LogProperties properties)
     {
-        var token = LogScopeContext.Push(in properties);
-        return new LogBeginScope(token);
+        return new LogBeginScope(LogScopeContext.Push(properties.AsReader()));
     }
 
     internal void Configure(ComputedLoggerState state)
@@ -75,8 +74,48 @@ public sealed partial class Logger
         Volatile.Write(ref _state, null);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Log(InterpolatedLogMessageInternal message) => message.Log();
+    /// <summary>
+    /// Logs a text.
+    /// </summary>
+    internal void LogText(LogLevel level, LogEventId eventId, object? attachment, in LogProperties properties, ReadOnlySpan<char> text, bool isMarkup)
+    {
+        if (IsEnabled(level) && TryCreateMessage(level, eventId, attachment, in properties, messageTemplate: null, isMarkup, text.Length) is { } message)
+        {
+            message.AppendText(text);
+            Submit(message);
+        }
+    }
+
+    /// <summary>
+    /// Creates a message for the current configuration, to give to <see cref="Submit"/> once its text is complete.
+    /// </summary>
+    /// <returns>The message, or <see langword="null"/> if it is dropped or if logging was just shut down.</returns>
+    internal LogMessageInternal? TryCreateMessage(
+        LogLevel level,
+        LogEventId eventId,
+        object? attachment,
+        in LogProperties properties,
+        string? messageTemplate,
+        bool isMarkup,
+        int textCapacity)
+    {
+        if (State is not { } state)
+        {
+            return null;
+        }
+
+        // A dropped message also takes a sequence id, which makes it visible as a gap
+        var processor = state.Processor;
+        var sequenceId = processor.NextSequenceId();
+        var thread = LogThreadState.Current;
+        if (!processor.TryRent(thread, level, state.OverflowMode, out var message))
+        {
+            return null;
+        }
+
+        message.Initialize(thread, this, level, processor, sequenceId, eventId, attachment, in properties, messageTemplate, isMarkup, textCapacity);
+        return message;
+    }
 
     /// <summary>
     /// Gives a message to the current configuration, which owns it from now on.

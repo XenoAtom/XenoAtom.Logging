@@ -103,10 +103,11 @@ using (logger.BeginScope(new LogProperties { ("RequestId", requestId) }))
 Per-message properties are explicit and allocation-aware:
 
 ```csharp
-logger.Info(
-    properties: new LogProperties { ("UserId", 42), ("Feature", "checkout") },
-    msg: "Validation failed");
+using var properties = new LogProperties { ("UserId", 42), ("Feature", "checkout") };
+logger.Info(properties, "Validation failed");
 ```
+
+As in MEL, the parameters of a method with `[LogMethod]` are also properties. See [Messages, Properties and Scopes](messages.md).
 
 ## Async behavior differences
 

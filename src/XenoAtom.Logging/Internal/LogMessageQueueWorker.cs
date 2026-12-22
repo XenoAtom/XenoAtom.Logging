@@ -16,8 +16,7 @@ internal readonly record struct LogMessageQueueOptions(
     TimeSpan FlushInterval,
     bool FlushOnIdle,
     LogLevel FlushLevel,
-    TimeSpan ShutdownTimeout,
-    TimeProvider TimeProvider);
+    TimeSpan ShutdownTimeout);
 
 /// <summary>
 /// A bounded queue of messages with the background thread that gives them to writers.
@@ -38,6 +37,7 @@ internal sealed class LogMessageQueueWorker
 
     private readonly LogMessageQueueOptions _options;
     private readonly LogErrorReporter _errors;
+    private readonly Action<LogMessageInternal, long> _initializeDropNotice;
     private readonly MpscBoundedQueue<LogMessageInternal> _queue;
     private readonly LogMessageInternalPool _pool;
     private readonly int _lowLevelLimit;
@@ -78,8 +78,15 @@ internal sealed class LogMessageQueueWorker
     private long _dropCountInNotices;
     private LogThreadState _threadState = null!;
 
-    public LogMessageQueueWorker(LogMessageQueueOptions options, LogErrorReporter errors)
+    /// <summary>
+    /// Creates a worker, to start with <see cref="Start"/>.
+    /// </summary>
+    /// <param name="options">The settings.</param>
+    /// <param name="errors">Receives the errors of the writers.</param>
+    /// <param name="initializeDropNotice">Fills a message that tells the number of dropped messages.</param>
+    public LogMessageQueueWorker(LogMessageQueueOptions options, LogErrorReporter errors, Action<LogMessageInternal, long> initializeDropNotice)
     {
+        _initializeDropNotice = initializeDropNotice;
         _options = options;
         _errors = errors;
         _queue = new MpscBoundedQueue<LogMessageInternal>(options.Capacity);
@@ -458,8 +465,13 @@ internal sealed class LogMessageQueueWorker
         _dropCountInNotices = totalCount;
 
         _lastDropNotice = Environment.TickCount64;
+        if (_dropNoticeWriters.Length == 0)
+        {
+            return;
+        }
+
         var message = _pool.Rent();
-        message.InitializeDropNotice(count, _options.TimeProvider);
+        _initializeDropNotice(message, count);
         LogMessageDispatcher.Dispatch(_threadState, message, _dropNoticeWriters, _errors);
         _pool.Return(message);
         _batchCount++;

@@ -100,7 +100,7 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
             return new LogMethodGenerationResult(null, null, diagnostics.ToImmutable());
         }
 
-        if (!TryGetLogLevel(methodSymbol, attribute, diagnostics, out var logLevelValue, out var logMethodName))
+        if (!TryGetLogLevel(methodSymbol, attribute, diagnostics, out var logLevelValue))
         {
             return new LogMethodGenerationResult(null, null, diagnostics.ToImmutable());
         }
@@ -155,8 +155,9 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
             exceptionParameter,
             propertiesParameter,
             logLevelValue,
-            logMethodName!,
+            nonNullTemplate,
             isMarkupMethod,
+            LogMethodUtilities.CapturesParameters(attribute),
             GetEventIdData(attribute, methodSymbol.Name));
 
         var hintName = CreateHintName(methodSymbol);
@@ -330,12 +331,10 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
         IMethodSymbol methodSymbol,
         AttributeData attribute,
         ImmutableArray<Diagnostic>.Builder diagnostics,
-        out int logLevelValue,
-        out string? logMethodName)
+        out int logLevelValue)
     {
         logLevelValue = (int)attribute.ConstructorArguments[0].Value!;
-        logMethodName = LogMethodUtilities.GetLogMethodName(logLevelValue);
-        if (logMethodName is null)
+        if (LogMethodUtilities.GetLogMethodName(logLevelValue) is null)
         {
             Report(
                 diagnostics,
@@ -385,8 +384,9 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
         IParameterSymbol? exceptionParameter,
         IParameterSymbol? propertiesParameter,
         int logLevelValue,
-        string logMethodName,
+        string messageTemplate,
         bool isMarkupMethod,
+        bool capturesParameters,
         (bool HasEventId, int EventId, string EventName) eventIdData)
     {
         var source = new StringBuilder();
@@ -455,48 +455,23 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
         AppendIndent(source, indent);
         source.AppendLine("}");
 
-        var arguments = new List<string>();
-        if (eventIdData.HasEventId)
-        {
-            arguments.Add(
-                $"new global::XenoAtom.Logging.LogEventId({eventIdData.EventId.ToString(CultureInfo.InvariantCulture)}, {LogMethodUtilities.ToStringLiteral(eventIdData.EventName)})");
-        }
+        var level = $"global::XenoAtom.Logging.LogLevel.{LogMethodUtilities.GetLogLevelName(logLevelValue)}";
+        var eventId = eventIdData.HasEventId
+            ? $"new global::XenoAtom.Logging.LogEventId({eventIdData.EventId.ToString(CultureInfo.InvariantCulture)}, {LogMethodUtilities.ToStringLiteral(eventIdData.EventName)})"
+            : "default";
+        var attachment = exceptionParameter is null ? "null" : LogMethodUtilities.EscapeIdentifier(exceptionParameter.Name);
+        var capturedParameters = capturesParameters
+            ? GetCapturedParameters(methodSymbol, tokens, loggerParameter, exceptionParameter, propertiesParameter)
+            : [];
 
-        if (exceptionParameter is not null)
-        {
-            arguments.Add(LogMethodUtilities.EscapeIdentifier(exceptionParameter.Name));
-        }
-
-        if (propertiesParameter is not null)
-        {
-            arguments.Add(LogMethodUtilities.EscapeIdentifier(propertiesParameter.Name));
-        }
-
-        arguments.Add(BuildInterpolatedMessage(compilation, tokens, templateParameters));
-
-        AppendIndent(source, indent);
         if (isMarkupMethod)
         {
-            source.Append("global::XenoAtom.Logging.LoggerMarkupExtensions.LogMarkup(");
-            source.Append(loggerIdentifier);
-            source.Append(", global::XenoAtom.Logging.LogLevel.");
-            source.Append(LogMethodUtilities.GetLogLevelName(logLevelValue));
+            EmitMarkupMessage(source, indent, compilation, tokens, templateParameters, capturedParameters, propertiesParameter, loggerIdentifier, level, eventId, attachment);
         }
         else
         {
-            source.Append("global::XenoAtom.Logging.LoggerExtensions.");
-            source.Append(logMethodName);
-            source.Append('(');
-            source.Append(loggerIdentifier);
+            EmitMessage(source, indent, compilation, tokens, templateParameters, capturedParameters, propertiesParameter, loggerIdentifier, level, eventId, attachment, messageTemplate);
         }
-
-        if (arguments.Count > 0)
-        {
-            source.Append(", ");
-            source.Append(string.Join(", ", arguments));
-        }
-
-        source.AppendLine(");");
 
         indent -= 4;
         AppendIndent(source, indent);
@@ -515,6 +490,137 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
         }
 
         return source.ToString();
+    }
+
+    /// <summary>
+    /// Gets the parameters to add as properties with the name of each one: as written in the template, or else in the signature.
+    /// </summary>
+    private static List<(IParameterSymbol Parameter, string Name)> GetCapturedParameters(
+        IMethodSymbol methodSymbol,
+        ImmutableArray<TemplateToken> tokens,
+        params IParameterSymbol?[] excludedParameters)
+    {
+        var result = new List<(IParameterSymbol, string)>();
+        foreach (var parameter in methodSymbol.Parameters)
+        {
+            if (Array.Exists(excludedParameters, excluded => SymbolEqualityComparer.Default.Equals(excluded, parameter)))
+            {
+                continue;
+            }
+
+            var name = parameter.Name;
+            foreach (var token in tokens)
+            {
+                if (token.IsPlaceholder && string.Equals(token.Text, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    name = token.Text;
+                    break;
+                }
+            }
+
+            result.Add((parameter, name));
+        }
+
+        return result;
+    }
+
+    private static void EmitMessage(
+        StringBuilder source,
+        int indent,
+        Compilation compilation,
+        ImmutableArray<TemplateToken> tokens,
+        IReadOnlyDictionary<string, IParameterSymbol> templateParameters,
+        List<(IParameterSymbol Parameter, string Name)> capturedParameters,
+        IParameterSymbol? propertiesParameter,
+        string loggerIdentifier,
+        string level,
+        string eventId,
+        string attachment,
+        string messageTemplate)
+    {
+        const string builder = "__builder";
+        AppendLine(source, indent, $"var {builder} = new global::XenoAtom.Logging.LogMessageBuilder({loggerIdentifier}, {level}, {eventId}, {attachment}, {LogMethodUtilities.ToStringLiteral(messageTemplate)});");
+        AppendLine(source, indent, $"if (!{builder}.IsEnabled)");
+        AppendLine(source, indent, "{");
+        AppendLine(source, indent + 4, "return;");
+        AppendLine(source, indent, "}");
+        source.AppendLine();
+
+        var remainingParameters = new List<(IParameterSymbol Parameter, string Name)>(capturedParameters);
+        foreach (var token in tokens)
+        {
+            if (!token.IsPlaceholder)
+            {
+                AppendLine(source, indent, $"{builder}.AppendLiteral({LogMethodUtilities.ToStringLiteral(token.Text)});");
+                continue;
+            }
+
+            // The first use of a parameter in the text also adds the property
+            var parameter = templateParameters[token.Text];
+            var value = BuildInterpolationExpression(compilation, parameter, LogMethodUtilities.EscapeIdentifier(parameter.Name));
+            var alignment = token.Alignment is { } width ? $", alignment: {width.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+            var isFormattable = LogMethodUtilities.IsAllocationFriendlyType(parameter.Type, compilation) &&
+                                parameter.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Boolean);
+            var format = isFormattable && !string.IsNullOrEmpty(token.Format) ? $", format: {LogMethodUtilities.ToStringLiteral(token.Format!)}" : string.Empty;
+            var index = remainingParameters.FindIndex(captured => SymbolEqualityComparer.Default.Equals(captured.Parameter, parameter));
+            if (index >= 0)
+            {
+                AppendLine(source, indent, $"{builder}.AppendProperty({LogMethodUtilities.ToStringLiteral(remainingParameters[index].Name)}, {value}{alignment}{format});");
+                remainingParameters.RemoveAt(index);
+            }
+            else
+            {
+                AppendLine(source, indent, $"{builder}.AppendFormatted({value}{alignment}{format}, name: null);");
+            }
+        }
+
+        foreach (var (parameter, name) in remainingParameters)
+        {
+            AppendLine(source, indent, $"{builder}.AddProperty({LogMethodUtilities.ToStringLiteral(name)}, {BuildInterpolationExpression(compilation, parameter, LogMethodUtilities.EscapeIdentifier(parameter.Name))});");
+        }
+
+        if (propertiesParameter is not null)
+        {
+            AppendLine(source, indent, $"{builder}.AddProperties({LogMethodUtilities.EscapeIdentifier(propertiesParameter.Name)});");
+        }
+
+        AppendLine(source, indent, $"{builder}.Log();");
+    }
+
+    private static void EmitMarkupMessage(
+        StringBuilder source,
+        int indent,
+        Compilation compilation,
+        ImmutableArray<TemplateToken> tokens,
+        IReadOnlyDictionary<string, IParameterSymbol> templateParameters,
+        List<(IParameterSymbol Parameter, string Name)> capturedParameters,
+        IParameterSymbol? propertiesParameter,
+        string loggerIdentifier,
+        string level,
+        string eventId,
+        string attachment)
+    {
+        const string properties = "__properties";
+        AppendLine(source, indent, $"var {properties} = new global::XenoAtom.Logging.LogProperties();");
+        AppendLine(source, indent, "try");
+        AppendLine(source, indent, "{");
+        foreach (var (parameter, name) in capturedParameters)
+        {
+            AppendLine(source, indent + 4, $"{properties}.Add({LogMethodUtilities.ToStringLiteral(name)}, {BuildInterpolationExpression(compilation, parameter, LogMethodUtilities.EscapeIdentifier(parameter.Name))});");
+        }
+
+        if (propertiesParameter is not null)
+        {
+            AppendLine(source, indent + 4, $"{properties}.AddRange({LogMethodUtilities.EscapeIdentifier(propertiesParameter.Name)});");
+        }
+
+        // The interpolated string handler escapes the markup of the values
+        AppendLine(source, indent + 4, $"global::XenoAtom.Logging.LoggerMarkupExtensions.LogMarkup({loggerIdentifier}, {level}, {eventId}, {properties}, {attachment}, {BuildInterpolatedMessage(compilation, tokens, templateParameters)});");
+        AppendLine(source, indent, "}");
+        AppendLine(source, indent, "finally");
+        AppendLine(source, indent, "{");
+        AppendLine(source, indent + 4, $"{properties}.Dispose();");
+        AppendLine(source, indent, "}");
     }
 
     private static string BuildInterpolatedMessage(
@@ -690,6 +796,12 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
     {
         var location = methodSymbol.Locations.Length > 0 ? methodSymbol.Locations[0] : Location.None;
         diagnostics.Add(Diagnostic.Create(descriptor, location, arguments));
+    }
+
+    private static void AppendLine(StringBuilder builder, int indent, string line)
+    {
+        AppendIndent(builder, indent);
+        builder.AppendLine(line);
     }
 
     private static void AppendIndent(StringBuilder builder, int indent)
