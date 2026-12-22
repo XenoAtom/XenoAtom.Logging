@@ -2,103 +2,97 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
+using System.Numerics;
 
 namespace XenoAtom.Logging;
 
+/// <summary>
+/// A bounded lock-free cache of messages, safe for any number of threads.
+/// </summary>
+/// <remarks>
+/// The pool starts empty and never limits the number of messages: an empty pool creates a message and a full one leaves
+/// the returned message to the GC. A message that is never returned, for example because a value of an interpolated string
+/// threw, is therefore not a leak. Slots carry a position that never repeats, which rules out ABA races.
+/// </remarks>
 internal sealed class LogMessageInternalPool
 {
-    [StructLayout(LayoutKind.Explicit, Size = 128)]
-    private struct PaddedCachedMessage
-    {
-        [FieldOffset(64)]
-        public LogMessageInternal? Value;
-    }
-
-    private PaddedCachedMessage _cached;
-    private LogMessageInternal? _head;
+    private readonly Slot[] _slots;
+    private readonly int _mask;
     private readonly int _maxRetainedTextLength;
+    private PaddedLong _head;
+    private PaddedLong _tail;
 
     public LogMessageInternalPool(int capacity, int maxRetainedTextLength = 4096)
     {
-        if (capacity < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(capacity));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(capacity, 1 << 30);
 
         _maxRetainedTextLength = maxRetainedTextLength;
-
-        for (var i = 0; i < capacity; i++)
+        _slots = new Slot[(int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(capacity, 2))];
+        _mask = _slots.Length - 1;
+        for (var i = 0; i < _slots.Length; i++)
         {
-            Return(new LogMessageInternal());
+            _slots[i].Sequence = i;
         }
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public LogMessageInternal? TryRent()
-    {
-        var cached = Interlocked.Exchange(ref _cached.Value, null);
-        if (cached is not null)
-        {
-            Volatile.Write(ref cached.PoolState, 0);
-            return cached;
-        }
-
-        return TryRentFromStack();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private LogMessageInternal? TryRentFromStack()
+    public LogMessageInternal Rent()
     {
         while (true)
         {
-            var head = Volatile.Read(ref _head);
-            if (head is null)
+            var head = Volatile.Read(ref _head.Value);
+            ref var slot = ref _slots[(int)head & _mask];
+            var difference = Volatile.Read(ref slot.Sequence) - (head + 1);
+            if (difference == 0)
             {
-                return null;
+                if (Interlocked.CompareExchange(ref _head.Value, head + 1, head) == head)
+                {
+                    var message = slot.Message!;
+                    slot.Message = null;
+                    Volatile.Write(ref slot.Sequence, head + _slots.Length);
+                    return message;
+                }
             }
-
-            var next = head.PoolNext;
-            if (Interlocked.CompareExchange(ref _head, next, head) == head)
+            else if (difference < 0)
             {
-                head.PoolNext = null;
-                Volatile.Write(ref head.PoolState, 0);
-                return head;
+                return new LogMessageInternal();
             }
         }
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <summary>
+    /// Resets a message and gives it back. The caller must not use it anymore.
+    /// </summary>
     public void Return(LogMessageInternal message)
     {
-        if (Interlocked.Exchange(ref message.PoolState, 1) != 0)
-        {
-            return;
-        }
-
         message.Reset();
         message.TrimRetainedTextBuffer(_maxRetainedTextLength);
 
-        var cached = Interlocked.Exchange(ref _cached.Value, message);
-        if (cached is null)
-        {
-            return;
-        }
-
-        ReturnToStack(cached);
-    }
-
-    private void ReturnToStack(LogMessageInternal message)
-    {
         while (true)
         {
-            var head = Volatile.Read(ref _head);
-            message.PoolNext = head;
-            if (Interlocked.CompareExchange(ref _head, message, head) == head)
+            var tail = Volatile.Read(ref _tail.Value);
+            ref var slot = ref _slots[(int)tail & _mask];
+            var difference = Volatile.Read(ref slot.Sequence) - tail;
+            if (difference == 0)
             {
+                if (Interlocked.CompareExchange(ref _tail.Value, tail + 1, tail) == tail)
+                {
+                    slot.Message = message;
+                    Volatile.Write(ref slot.Sequence, tail + 1);
+                    return;
+                }
+            }
+            else if (difference < 0)
+            {
+                message.TrimRetainedTextBuffer(0);
                 return;
             }
         }
+    }
+
+    private struct Slot
+    {
+        public long Sequence;
+        public LogMessageInternal? Message;
     }
 }

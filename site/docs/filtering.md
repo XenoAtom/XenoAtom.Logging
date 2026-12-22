@@ -71,7 +71,8 @@ Configuration collections are mutable. Update them from one thread, then call:
 config.ApplyChanges();
 ```
 
-Do not mutate writer filter collections concurrently with high logging traffic.
+Changes, including those of writer filters, take effect together when `ApplyChanges()` is called. A writer that is no longer
+used by any logger is then flushed and disposed.
 
 ## 5. Common patterns
 

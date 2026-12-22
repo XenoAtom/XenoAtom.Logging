@@ -3,7 +3,6 @@
 // See license.txt file in the project root for full license information.
 
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace XenoAtom.Logging;
@@ -17,95 +16,191 @@ namespace XenoAtom.Logging;
 /// </remarks>
 public sealed class LogManager
 {
-    private static readonly ConcurrentDictionary<string, Logger> Loggers = new();
-    private static LogManager? _instance;
+    private static readonly ConcurrentDictionary<string, Logger> Loggers = new(StringComparer.Ordinal);
+
+    // Protects the instance, its generation and the configuration of all loggers. No writer runs under this lock.
+    private static readonly Lock Sync = new();
+    private static volatile LogManager? _instance;
+
     private readonly LogManagerConfig _config;
     private readonly LogMessageProcessor _processor;
-    private readonly object _configureLock = new();
-    private long _configVersion;
-
-    internal static TimeProvider TimeProvider => _instance?._config.TimeProvider ?? TimeProvider.System;
-
-    internal static LogMessageProcessor? Processor => _instance?._processor;
-
-    /// <summary>
-    /// Gets a value indicating whether the log manager is initialized.
-    /// </summary>
-    public static bool IsInitialized => Volatile.Read(ref _instance) is not null;
 
     private LogManager(LogManagerConfig config, LogMessageProcessor processor)
     {
         _config = config;
         _processor = processor;
-        config.ApplyChangesCallback = Configure;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the log manager is initialized.
+    /// </summary>
+    public static bool IsInitialized => _instance is not null;
+
+    /// <summary>
+    /// Gets the logger of the messages about logging itself.
+    /// </summary>
+    internal static Logger InternalLogger { get; } = GetLogger("XenoAtom.Logging");
+
+    internal static LogEventId MessagesDroppedEventId { get; } = new(1, "MessagesDropped");
+
+    internal static long NextSequenceId() => _instance?._processor.NextSequenceId() ?? 0;
 
     /// <summary>
     /// Initializes the logging system using the default synchronous processor.
     /// </summary>
     /// <param name="config">The logging configuration.</param>
     /// <exception cref="ArgumentNullException"><paramref name="config"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The configured async queue capacity is not greater than zero.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting of <paramref name="config"/> is out of range.</exception>
     /// <exception cref="ArgumentException">A writer configuration is invalid.</exception>
     /// <exception cref="InvalidOperationException">The manager has already been initialized.</exception>
-    public static void Initialize(LogManagerConfig config) => InitializeCore(config, new LogMessageSyncProcessor(config));
+    public static void Initialize(LogManagerConfig config) => InitializeCore(config, isAsync: false);
 
     /// <summary>
     /// Initializes the logging system using the asynchronous processor.
     /// </summary>
     /// <param name="config">The logging configuration.</param>
     /// <exception cref="ArgumentNullException"><paramref name="config"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The configured async queue capacity is not greater than zero.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting of <paramref name="config"/> is out of range.</exception>
     /// <exception cref="ArgumentException">A writer configuration is invalid.</exception>
     /// <exception cref="InvalidOperationException">The manager has already been initialized.</exception>
-    public static void InitializeForAsync(LogManagerConfig config) => InitializeCore(config, new LogMessageAsyncProcessor(config));
+    public static void InitializeForAsync(LogManagerConfig config) => InitializeCore(config, isAsync: true);
 
-    private static void InitializeCore(LogManagerConfig config, LogMessageProcessor processor)
+    private static void InitializeCore(LogManagerConfig config, bool isAsync)
     {
         ArgumentNullException.ThrowIfNull(config);
         ValidateConfiguration(config);
 
-        var instance = new LogManager(config, processor);
-        if (Interlocked.CompareExchange(ref _instance, instance, null) is not null)
+        lock (Sync)
         {
-            processor.Dispose();
-            throw new InvalidOperationException("The LogManager is already initialized");
-        }
-
-        try
-        {
-            instance.Initialize();
-            instance.Configure();
-        }
-        catch
-        {
-            if (Interlocked.CompareExchange(ref _instance, null, instance) == instance)
+            if (_instance is not null)
             {
-                instance.ShutdownCore();
-                ResetLoggersAfterShutdown();
+                throw new InvalidOperationException("The LogManager is already initialized");
             }
 
-            throw;
-        }
-    }
+            LogMessageProcessor processor;
+            if (isAsync)
+            {
+                var asyncProcessor = new LogMessageAsyncProcessor(config);
+                asyncProcessor.Start();
+                processor = asyncProcessor;
+            }
+            else
+            {
+                processor = new LogMessageSyncProcessor(config);
+            }
 
-    private void Initialize()
-    {
-        _processor.Initialize();
+            var instance = new LogManager(config, processor);
+            instance.PublishConfiguration();
+            config.ApplyChangesCallback = instance.ApplyChanges;
+            _instance = instance;
+
+            if (config.FlushOnProcessExit)
+            {
+                AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+                AppDomain.CurrentDomain.UnhandledException += OnProcessExit;
+            }
+        }
     }
 
     /// <summary>
-    /// Shuts down logging and disposes configured writers.
+    /// Shuts down logging: writes the messages already logged, then flushes and disposes all writers.
     /// </summary>
-    public static void Shutdown()
-    {
-        var instance = Interlocked.Exchange(ref _instance, null);
-        if (instance is null) return;
+    /// <returns>What could be done within <see cref="LogManagerConfig.ShutdownTimeout"/>.</returns>
+    /// <remarks>
+    /// Loggers remain valid: their log calls do nothing until logging is initialized again. This method does nothing if
+    /// logging is not initialized.
+    /// </remarks>
+    public static LogShutdownResult Shutdown() => ShutdownCore(null);
 
-        instance.ShutdownCore();
-        ResetLoggersAfterShutdown();
+    /// <summary>
+    /// Shuts down logging: writes the messages already logged, then flushes and disposes all writers.
+    /// </summary>
+    /// <param name="timeout">
+    /// The maximum time to wait for the messages already logged, or <see cref="Timeout.InfiniteTimeSpan"/>. In asynchronous mode,
+    /// the messages that remain are then discarded, and the call waits a little longer for the writers to close.
+    /// </param>
+    /// <returns>What could be done within the timeout.</returns>
+    /// <remarks>
+    /// A writer that calls this method does not wait: logging stops, and the writers are closed after its own log call.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is negative or too long.</exception>
+    public static LogShutdownResult Shutdown(TimeSpan timeout)
+    {
+        LogDeadline.Validate(timeout, nameof(timeout));
+        return ShutdownCore(timeout);
     }
-    
+
+    private static LogShutdownResult ShutdownCore(TimeSpan? timeout)
+    {
+        LogManager? instance;
+        LogRetirement retirement;
+        lock (Sync)
+        {
+            instance = _instance;
+            if (instance is null)
+            {
+                return new LogShutdownResult(true, 0);
+            }
+
+            _instance = null;
+            instance._config.ApplyChangesCallback = null;
+            AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+            AppDomain.CurrentDomain.UnhandledException -= OnProcessExit;
+
+            foreach (var logger in Loggers.Values)
+            {
+                logger.Disable();
+            }
+
+            var generation = instance._processor.Generation;
+            generation.Close();
+            retirement = new LogRetirement(generation, generation.Writers, isFinal: true);
+            instance._processor.Retire(retirement);
+        }
+
+        return instance._processor.Shutdown(retirement, timeout ?? instance._processor.ShutdownTimeout);
+    }
+
+    /// <summary>
+    /// Waits until the messages already logged are written, and flushes all writers.
+    /// </summary>
+    /// <returns><see langword="true"/> if everything was flushed within <see cref="LogManagerConfig.ShutdownTimeout"/>.</returns>
+    /// <inheritdoc cref="Flush(TimeSpan)" path="/remarks"/>
+    public static bool Flush() => FlushCore(null);
+
+    /// <summary>
+    /// Waits until the messages already logged are written, and flushes all writers.
+    /// </summary>
+    /// <param name="timeout">The maximum time to wait, or <see cref="Timeout.InfiniteTimeSpan"/>.</param>
+    /// <returns>
+    /// <see langword="true"/> if everything was flushed, or if logging is not initialized; <see langword="false"/> if the timeout
+    /// elapsed first, if a writer failed or if a writer called this method.
+    /// </returns>
+    /// <remarks>
+    /// Logging continues during and after this call. In synchronous mode, the writers are flushed by the calling thread, and the
+    /// timeout only applies to the writers that support it: see <see cref="LogWriter.Flush(TimeSpan)"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is negative or too long.</exception>
+    public static bool Flush(TimeSpan timeout)
+    {
+        LogDeadline.Validate(timeout, nameof(timeout));
+        return FlushCore(timeout);
+    }
+
+    private static bool FlushCore(TimeSpan? timeout)
+    {
+        // A writer that is in use by this thread cannot wait for itself
+        if (LogDispatchContext.Depth > 0)
+        {
+            return false;
+        }
+
+        var instance = _instance;
+        return instance is null || instance._processor.Flush(timeout ?? instance._processor.ShutdownTimeout);
+    }
+
+    private static void OnProcessExit(object? sender, EventArgs e) => Flush();
+
     /// <summary>
     /// Gets a logger for the fully qualified name of <typeparamref name="T"/>.
     /// </summary>
@@ -125,17 +220,27 @@ public sealed class LogManager
     {
         ThrowIfNullOrWhiteSpace(name);
 
-        var logManager = _instance;
+        if (Loggers.TryGetValue(name, out var logger))
+        {
+            return logger;
+        }
 
-        return (logManager != null) ?
-            Loggers.GetOrAdd(name, static (name, instance) =>
+        // Under the lock, a new logger cannot miss a configuration that is being applied
+        lock (Sync)
+        {
+            if (!Loggers.TryGetValue(name, out logger))
             {
-                var logger = new Logger(name);
-                instance.Configure(logger);
-                return logger;
-            }, logManager)
-            :
-            Loggers.GetOrAdd(name, static name => new Logger(name));
+                logger = new Logger(name);
+                if (_instance is { } instance)
+                {
+                    logger.Configure(instance.CreateLoggerState(logger, instance._processor.Generation, instance.GetSortedLoggerConfigs()));
+                }
+
+                Loggers[name] = logger;
+            }
+
+            return logger;
+        }
     }
 
     /// <summary>
@@ -151,232 +256,154 @@ public sealed class LogManager
         }
 
         var processor = instance._processor;
-        if (processor is LogMessageAsyncProcessor asyncProcessor)
-        {
-            return new LogManagerDiagnostics(
-                true,
-                processor.GetType(),
-                true,
-                asyncProcessor.QueueLength,
-                asyncProcessor.QueueCapacity,
-                asyncProcessor.DroppedCount,
-                asyncProcessor.ErrorCount);
-        }
-
+        var asyncProcessor = processor as LogMessageAsyncProcessor;
         return new LogManagerDiagnostics(
             true,
             processor.GetType(),
-            false,
-            0,
-            0,
-            0,
-            0);
+            asyncProcessor is not null,
+            asyncProcessor?.QueueLength ?? 0,
+            asyncProcessor?.QueueCapacity ?? 0,
+            processor.DroppedCount,
+            processor.Errors.Count);
     }
 
-    private void Configure()
+    /// <summary>
+    /// Publishes the current configuration, then flushes and disposes the writers that were removed from it.
+    /// </summary>
+    private void ApplyChanges()
     {
-        lock (_configureLock)
+        ValidateLoggerConfigs(_config);
+
+        LogRetirement retirement;
+        lock (Sync)
         {
-            _configVersion++;
-            var context = GetConfigurationContext();
-
-            var loggers = Loggers.Values.ToArray();
-            Array.Sort(loggers, (a, b) => string.CompareOrdinal(a.Name, b.Name));
-
-            // For each logger, we will compute the final level and writers
-            foreach (var logger in loggers)
+            if (_instance != this)
             {
-                context.ResetPerLogger();
-                Configure(logger, context);
+                return;
             }
 
-            context.ResetAll();
-        }
-    }
+            var previousGeneration = _processor.Generation;
+            PublishConfiguration();
+            previousGeneration.Close();
 
-    private void Configure(Logger logger)
-    {
-        lock (_configureLock)
-        {
-            var context = GetConfigurationContext();
-            Configure(logger, context);
-            context.ResetAll();
-        }
-    }
-
-    private LoggerConfigurationContext GetConfigurationContext()
-    {
-        var instance = LoggerConfigurationContext.GetInstance();
-        // ReSharper disable once InconsistentlySynchronizedField
-        instance.LoggerConfigs.AddRange(_config.Loggers);
-        instance.LoggerConfigs.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
-        return instance;
-    }
-
-    private void Configure(Logger logger, LoggerConfigurationContext context)
-    {
-        var loggerConfigMatches = context.LoggerConfigMatches;
-        var loggerConfigs = context.LoggerConfigs;
-        ref var levelToWriters = ref context.LevelToWriters;
-        var allWriters = context.AllWriters;
-
-        // Clear the list of matching logger configs
-        loggerConfigMatches.Clear();
-        // The root logger is always included
-        loggerConfigMatches.Add(_config.RootLogger);
-
-        // If we find a logger config that matches the logger name, we will add it to the list of matching logger configs
-        foreach (var loggerConfig in loggerConfigs)
-        {
-            // config: x.y loggers: x.y, x.y.z a.b.c
-            // should match x.y, x.y.z
-            if (logger.Name.StartsWith(loggerConfig.Name) && (logger.Name.Length == loggerConfig.Name.Length || logger.Name[loggerConfig.Name.Length] == '.'))
-            {
-                loggerConfigMatches.Add(loggerConfig);
-            }
+            var removedWriters = new HashSet<LogWriter>(previousGeneration.Writers, ReferenceEqualityComparer.Instance);
+            removedWriters.ExceptWith(_processor.Generation.Writers);
+            retirement = new LogRetirement(previousGeneration, [.. removedWriters], isFinal: false);
+            _processor.Retire(retirement);
         }
 
-        // The final level is the minimum level defined by the last config or the root level
-        var finalLevel = _config.RootLogger.MinimumLevel ?? LogLevel.None;
-        var finalOverflowMode = _config.OverflowMode ?? _config.RootLogger.OverflowMode;
+        _processor.ServiceRetirements();
 
-        foreach (var loggerConfig in loggerConfigMatches)
+        // A writer that changes the configuration cannot wait for the end of its own log call
+        if (retirement.Writers.Length > 0 && LogDispatchContext.Depth == 0 && !retirement.Wait(_processor.ShutdownTimeout))
         {
-            finalLevel = loggerConfig.MinimumLevel ?? finalLevel;
-            finalOverflowMode = loggerConfig.OverflowMode ?? finalOverflowMode;
-
-            // If a config doesn't include parent writers, we will clear all writers
-            if (!loggerConfig.IncludeParentWriters)
-            {
-                foreach(var writers in levelToWriters)
-                {
-                    writers.Clear();
-                }
-            }
-
-            foreach(var writerConfig in loggerConfig.Writers)
-            {
-                // Configure only once writers
-                if (allWriters.Add(writerConfig.Writer))
-                {
-                    // Double verify with version number
-                    writerConfig.Writer.Configure(_configVersion);
-                }
-
-                var minLevelFromWriter = Math.Max((int)writerConfig.MinimumLevel, (int)writerConfig.Writer.MinimumLevel);
-
-                // For all levels from the writer level to the final level, we will add the writer
-                for (int level = minLevelFromWriter; level < (int)LogLevel.None; ++level)
-                {
-                    levelToWriters[level].Add(writerConfig.Writer);
-                }
-            }
-        }
-
-        // Clear all level writers before the final level
-        for (int level = 0; level < (int)finalLevel; level++)
-        {
-            levelToWriters[level].Clear();
-        }
-
-        ComputedLoggerState state = new(finalLevel, finalOverflowMode ?? LoggerOverflowMode.Default);
-        for(int level = 0; level < (int)LogLevel.None; level++)
-        {
-            var writers = levelToWriters[level];
-            var levelWriters = writers.Count == 0 ? [] : levelToWriters[level].ToArray();
-            state.WritersPerLevel[level] = levelWriters;
-        }
-
-        logger.Configure(state);
-    }
-
-    private static void ResetLoggersAfterShutdown()
-    {
-        foreach (var logger in Loggers.Values)
-        {
-            logger.ResetAfterShutdown();
+            _processor.Errors.Report(null, LogErrorKind.Shutdown, new TimeoutException(
+                $"The removed writers were still in use after the shutdown timeout ({_processor.ShutdownTimeout.TotalMilliseconds:0} ms). They will be closed later."));
         }
     }
 
-    private class LoggerConfigurationContext
+    /// <summary>
+    /// Computes the state of all loggers, then publishes it.
+    /// </summary>
+    private void PublishConfiguration()
     {
-        [ThreadStatic]
-        private static LoggerConfigurationContext? _context;
-
-        private LoggerConfigurationContext()
-        {
-            LoggerConfigMatches = new List<LoggerConfig>();
-            LoggerConfigs = new List<LoggerConfig>();
-            LevelToWriters = new LogWriterPerLevel();
-
-            for (int i = 0; i < LogWriterPerLevel.Length; ++i)
-            {
-                LevelToWriters[i] = new HashSet<LogWriter>(ReferenceEqualityComparer.Instance);
-            }
-            AllWriters = new HashSet<LogWriter>(ReferenceEqualityComparer.Instance);
-        }
-
-        public static LoggerConfigurationContext GetInstance()
-        {
-            var context = _context;
-            if (context is null)
-            {
-                _context = context = new LoggerConfigurationContext();
-            }
-            return context;
-        }
-
-        public void ResetPerLogger()
-        {
-            LoggerConfigMatches.Clear();
-            for (int i = 0; i < LogWriterPerLevel.Length; ++i)
-            {
-                LevelToWriters[i].Clear();
-            }
-        }
-
-        public void ResetAll()
-        {
-            ResetPerLogger();
-            LoggerConfigs.Clear();
-            AllWriters.Clear();
-        }
-
-        public readonly List<LoggerConfig> LoggerConfigMatches;
-
-        public readonly List<LoggerConfig> LoggerConfigs;
-
-        public LogWriterPerLevel LevelToWriters;
-
-        public readonly HashSet<LogWriter> AllWriters;
-    }
-
-    private void ShutdownCore()
-    {
-        _config.ApplyChangesCallback = null;
-
-        _processor.Dispose();
-
-        var uniqueWriters = new HashSet<LogWriter>(ReferenceEqualityComparer.Instance);
-        foreach (var writerConfig in _config.RootLogger.Writers)
-        {
-            uniqueWriters.Add(writerConfig.Writer);
-        }
-
-        foreach (var loggerConfig in _config.Loggers)
+        var writers = new HashSet<LogWriter>(ReferenceEqualityComparer.Instance);
+        foreach (var loggerConfig in (IEnumerable<LoggerConfig>)[_config.RootLogger, .. _config.Loggers])
         {
             foreach (var writerConfig in loggerConfig.Writers)
             {
-                uniqueWriters.Add(writerConfig.Writer);
+                if (writers.Add(writerConfig.Writer))
+                {
+                    writerConfig.Writer.FreezeFilters();
+                }
             }
         }
 
-        foreach (var writer in uniqueWriters)
+        var generation = new LogConfigurationGeneration(_processor, [.. writers]);
+        var loggerConfigs = GetSortedLoggerConfigs();
+        var states = new List<(Logger Logger, ComputedLoggerState State)>(Loggers.Count);
+        foreach (var logger in Loggers.Values)
         {
-            writer.Flush();
-            writer.Dispose();
+            states.Add((logger, CreateLoggerState(logger, generation, loggerConfigs)));
+        }
+
+        foreach (var (logger, state) in states)
+        {
+            logger.Configure(state);
+        }
+
+        _processor.SetGeneration(generation, InternalLogger.State!.WritersPerLevel[(int)LogLevel.Warn]);
+    }
+
+    private LoggerConfig[] GetSortedLoggerConfigs()
+    {
+        // All the configurations that match a logger are prefixes of its name, so this order goes from the parents to the children
+        LoggerConfig[] loggerConfigs = [.. _config.Loggers];
+        Array.Sort(loggerConfigs, static (a, b) => string.CompareOrdinal(a.Name, b.Name));
+        return loggerConfigs;
+    }
+
+    private ComputedLoggerState CreateLoggerState(Logger logger, LogConfigurationGeneration generation, LoggerConfig[] sortedLoggerConfigs)
+    {
+        // The most specific configuration wins
+        var level = _config.RootLogger.MinimumLevel ?? LogLevel.None;
+        var overflowMode = _config.OverflowMode ?? _config.RootLogger.OverflowMode;
+        var writers = new List<LogWriterConfig>();
+        AddWriters(_config.RootLogger);
+
+        foreach (var loggerConfig in sortedLoggerConfigs)
+        {
+            if (!IsLoggerOrChild(logger.Name, loggerConfig.Name))
+            {
+                continue;
+            }
+
+            level = loggerConfig.MinimumLevel ?? level;
+            overflowMode = loggerConfig.OverflowMode ?? overflowMode;
+            if (!loggerConfig.IncludeParentWriters)
+            {
+                writers.Clear();
+            }
+
+            AddWriters(loggerConfig);
+        }
+
+        var state = new ComputedLoggerState(_processor, generation, level, overflowMode ?? LoggerOverflowMode.Default);
+        var levelWriters = new HashSet<LogWriter>(ReferenceEqualityComparer.Instance);
+        for (var messageLevel = LogLevel.All; messageLevel <= LogLevel.None; messageLevel++)
+        {
+            levelWriters.Clear();
+            if (messageLevel >= level && messageLevel < LogLevel.None)
+            {
+                foreach (var writerConfig in writers)
+                {
+                    if (messageLevel >= writerConfig.MinimumLevel && messageLevel >= writerConfig.Writer.MinimumLevel)
+                    {
+                        levelWriters.Add(writerConfig.Writer);
+                    }
+                }
+            }
+
+            state.WritersPerLevel[(int)messageLevel] = [.. levelWriters];
+        }
+
+        return state;
+
+        void AddWriters(LoggerConfig loggerConfig)
+        {
+            foreach (var writerConfig in loggerConfig.Writers)
+            {
+                writers.Add(writerConfig);
+            }
         }
     }
+
+    /// <summary>
+    /// Determines whether a configuration for x.y applies to a logger: it does for x.y and x.y.z, but not for x.yz.
+    /// </summary>
+    private static bool IsLoggerOrChild(string loggerName, string configName)
+        => loggerName.StartsWith(configName, StringComparison.Ordinal) &&
+           (loggerName.Length == configName.Length || loggerName[configName.Length] == '.');
 
     private static void ValidateConfiguration(LogManagerConfig config)
     {
@@ -388,6 +415,16 @@ public sealed class LogManager
                 "AsyncLogMessageQueueCapacity must be greater than zero.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.AsyncLogMessageQueueCapacity, 1 << 30, nameof(config.AsyncLogMessageQueueCapacity));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.AsyncBatchSize, 1, nameof(config.AsyncBatchSize));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.AsyncFlushInterval, TimeSpan.Zero, nameof(config.AsyncFlushInterval));
+        LogDeadline.Validate(config.ShutdownTimeout, nameof(config.ShutdownTimeout));
+        ArgumentNullException.ThrowIfNull(config.TimeProvider);
+        ValidateLoggerConfigs(config);
+    }
+
+    private static void ValidateLoggerConfigs(LogManagerConfig config)
+    {
         ValidateLoggerConfig(config.RootLogger, nameof(config.RootLogger));
 
         foreach (var loggerConfig in config.Loggers)
@@ -431,14 +468,5 @@ public sealed class LogManager
         {
             throw new ArgumentException("Value cannot be empty or whitespace.", paramName);
         }
-    }
-
-    [InlineArray(Length)]
-    private struct LogWriterPerLevel
-    {
-        public const int Length = (int)LogLevel.None + 1;
-
-        [SuppressMessage("ReSharper", "CollectionNeverUpdated.Local")]
-        private HashSet<LogWriter> _writers;
     }
 }

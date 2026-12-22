@@ -51,7 +51,8 @@ Key points:
 
 - `Initialize` defaults to synchronous processing.
 - `GetLogger("App")` resolves a logger category.
-- `Shutdown()` flushes and disposes writers.
+- `Shutdown()` flushes and disposes writers. See [Flush, Shutdown and Failures](shutdown.md).
+- A logger is enabled at a level only if a writer accepts this level, so a disabled log call formats nothing.
 
 ## 3. Switch to asynchronous processing
 
@@ -61,9 +62,9 @@ When throughput is high, initialize for async processing:
 var config = new LogManagerConfig
 {
     AsyncLogMessageQueueCapacity = 4096,
-    AsyncErrorHandler = exception =>
+    ErrorHandler = error =>
     {
-        Console.Error.WriteLine($"[async logging error] {exception.Message}");
+        Console.Error.WriteLine($"[logging error] {error.Writer}: {error.Exception.Message}");
     },
     RootLogger =
     {
@@ -79,11 +80,14 @@ var config = new LogManagerConfig
 LogManager.InitializeForAsync(config);
 ```
 
-`OverflowMode` behavior:
+`OverflowMode` is what a log call does when the queue is full:
 
-- `Block` (recommended default): preserve correctness and backpressure producers.
-- `Drop` / `DropAndNotify`: prioritize producer latency, but allow loss.
-- `Allocate`: temporarily exceed configured queue capacity.
+- `DropAndNotify` (default): drops the message. A warning of the logger `XenoAtom.Logging` then gives the number of dropped messages, at most once per second.
+- `Drop`: drops the message. It is only counted in `LogManager.GetDiagnostics().DroppedMessages`.
+- `Block`: waits for room, without using the CPU. No message is lost, but a slow writer slows the application down.
+
+The last eighth of the queue is reserved for messages of level `Warn` and above, so that a flood of less important messages
+does not push them out. A dropped message leaves a gap in `LogMessage.SequenceId`.
 
 ## 4. Structured values and scopes
 

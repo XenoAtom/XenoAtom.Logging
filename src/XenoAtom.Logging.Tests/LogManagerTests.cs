@@ -329,7 +329,7 @@ public class LogManagerTests
     }
 
     [TestMethod]
-    public void LoggingAfterShutdown_ThrowsAndDoesNotWrite()
+    public void LoggingAfterShutdown_DoesNothing()
     {
         var writer = new BufferLogWriter();
         var config = CreateConfig(writer, LogLevel.Trace);
@@ -339,7 +339,9 @@ public class LogManagerTests
         logger.Info("before");
         LogManager.Shutdown();
 
-        Assert.Throws<InvalidOperationException>(() => logger.Info("after"));
+        Assert.IsFalse(logger.IsEnabled(LogLevel.Fatal));
+        logger.Info("after");
+        logger.Fatal($"after {1}");
 
         Assert.AreEqual(1, writer.Messages.Count);
         Assert.AreEqual("before", writer.Messages[0].Text);

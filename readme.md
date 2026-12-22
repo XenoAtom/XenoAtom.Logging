@@ -12,7 +12,7 @@ It includes a high-efficiency interpolated logging API, structured properties/sc
   - Formatting into `Span<char>` with pooled buffers and optional segment metadata
 - **Sync by default, async when you need it**:
   - Default mode is synchronous
-  - Optional asynchronous mode with bounded queue and overflow policy (`Drop`, `DropAndNotify`, `Block`, `Allocate`)
+  - Optional asynchronous mode with bounded queue and overflow policy (`Drop`, `DropAndNotify`, `Block`), and room reserved for warnings and errors
 - **Structured logging**:
   - Per-message properties (`LogProperties`)
   - Scopes (`BeginScope`) captured as snapshots
@@ -28,7 +28,9 @@ It includes a high-efficiency interpolated logging API, structured properties/sc
   - Rolling + retention (`FileLogWriter`, `JsonFileLogWriter`)
   - Failure policies and durability options
 - **Operational support**:
-  - Async error callback via `LogManagerConfig.AsyncErrorHandler`
+  - A failing writer affects neither the other writers nor the caller, and is reported to `LogManagerConfig.ErrorHandler`
+  - `LogManager.Flush()`, and `LogManager.Shutdown()` that reports lost messages
+  - Writers can be added and removed at runtime with `ApplyChanges()`
   - Runtime diagnostics via `LogManager.GetDiagnostics()` (`DroppedMessages`, `ErrorCount`)
   - NativeAOT and trimming oriented (`IsAotCompatible`, `IsTrimmable`)
 
@@ -95,9 +97,9 @@ LogManager.Shutdown();
 Enable async processing:
 
 ```csharp
-config.AsyncErrorHandler = exception =>
+config.ErrorHandler = error =>
 {
-    Console.Error.WriteLine($"[logging async error] {exception}");
+    Console.Error.WriteLine($"[logging error] {error.Writer}: {error.Exception}");
 };
 
 LogManager.InitializeForAsync(config);
@@ -134,7 +136,7 @@ logger.InfoMarkup(table, "[bold]Run summary (styled)[/]");
 - `LogManager` and `Logger` are safe for concurrent logging.
 - Configure `LogManagerConfig`, `LoggerConfig.Writers`, and writer filter collections from a single thread, then call `ApplyChanges()` when done.
 - `LogProperties` is a mutable value type; avoid copying populated instances and dispose only the owner instance.
-- In sync mode, writer exceptions propagate to callers; in async mode, use `AsyncErrorHandler` + diagnostics to observe failures.
+- Writer exceptions do not propagate to callers: use `ErrorHandler` and diagnostics to observe them.
 
 See the thread-safety documentation at https://xenoatom.github.io/logging/docs/thread-safety/.
 

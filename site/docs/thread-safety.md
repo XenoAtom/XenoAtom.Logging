@@ -12,17 +12,14 @@ This document summarizes thread-safety guarantees and configuration rules for `X
 - `Logger` instances are safe for concurrent log calls.
 - `LogWriter` implementations may receive concurrent calls depending on processor mode and configuration.
 
-## Error propagation by processor mode
+- A writer is never disposed while it is in use, including when logging is shut down or reconfigured by another thread.
 
-- Synchronous mode: writer exceptions propagate to the caller thread.
-- Asynchronous mode: writer/dispatch exceptions are handled on the background thread and do not propagate to caller threads.
-- Configure `LogManagerConfig.AsyncErrorHandler` to observe async failures, and use `LogManager.GetDiagnostics()` (`ErrorCount`, `DroppedMessages`) for runtime visibility.
+Writer exceptions do not propagate to the caller of a log method. See [Writer failures](shutdown.md#writer-failures).
 
 ## Configuration mutation
 
 - Treat `LogManagerConfig`, `LoggerConfig.Writers`, and writer filter collections as single-threaded configuration objects.
-- Build or update configuration from one thread, then call `LogManagerConfig.ApplyChanges()` to refresh logger/writer snapshots.
-- Avoid mutating configuration collections concurrently with heavy logging traffic.
+- Build or update configuration from one thread, then call `LogManagerConfig.ApplyChanges()` to publish it. Until then, loggers use a snapshot of the previous configuration, filters included, so this is safe while other threads log.
 
 ## `LogProperties` ownership
 

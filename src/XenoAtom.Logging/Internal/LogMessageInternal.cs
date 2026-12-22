@@ -13,15 +13,20 @@ internal sealed class LogMessageInternal
 {
     private const int DefaultTextCapacity = 256;
     private const int DefaultMaxRetainedTextCapacity = 4096;
+    private const int MaxFormattedValueLength = 1024 * 1024;
 
     private char[]? _textBuffer;
     private int _textLength;
 
-    internal LogMessageInternal? PoolNext;
-    internal int PoolState;
-    internal LogMessageProcessor? Processor;
-    internal LoggerOverflowMode OverflowMode;
-    internal int SyncSlot;
+    /// <summary>
+    /// The writers that receive this message, while it is queued.
+    /// </summary>
+    internal LogWriter[] Writers = [];
+
+    /// <summary>
+    /// Zero, or the number of writers that led to this message: one when a writer logs a message, and so on.
+    /// </summary>
+    internal int NestingDepth;
 
     public Logger Logger { get; private set; } = null!;
     public LogLevel Level { get; private set; }
@@ -32,7 +37,7 @@ internal sealed class LogMessageInternal
     public bool IsMarkup { get; private set; }
     public LogScopeSnapshot Scope { get; private set; } = LogScopeSnapshot.Empty;
     public LogPropertiesSnapshot Properties { get; private set; } = LogPropertiesSnapshot.Empty;
-    public long SequenceId { get; set; }
+    public long SequenceId { get; private set; }
 
     public IFormatProvider FormatProvider { get; private set; } = CultureInfo.InvariantCulture;
 
@@ -43,8 +48,8 @@ internal sealed class LogMessageInternal
     public void Initialize(
         Logger logger,
         LogLevel level,
-        DateTimeOffset timestamp,
-        Thread thread,
+        TimeProvider timeProvider,
+        long sequenceId,
         LogScopeSnapshot scope,
         LogEventId eventId,
         LogPropertiesSnapshot properties,
@@ -53,10 +58,12 @@ internal sealed class LogMessageInternal
         IFormatProvider formatProvider,
         int initialTextCapacity)
     {
+        NestingDepth = LogDispatchContext.Depth;
         Logger = logger;
         Level = level;
-        Timestamp = timestamp;
-        Thread = thread;
+        Timestamp = timeProvider.GetUtcNow();
+        SequenceId = sequenceId;
+        Thread = Thread.CurrentThread;
         Scope = scope;
         EventId = eventId;
         Properties = properties;
@@ -65,6 +72,28 @@ internal sealed class LogMessageInternal
         FormatProvider = formatProvider;
         _textLength = 0;
         EnsureTextCapacity(initialTextCapacity);
+    }
+
+    /// <summary>
+    /// Makes this message tell that messages were dropped.
+    /// </summary>
+    public void InitializeDropNotice(long droppedCount, TimeProvider timeProvider)
+    {
+        using var properties = new LogProperties { ("DroppedMessages", droppedCount) };
+        Initialize(
+            LogManager.InternalLogger,
+            LogLevel.Warn,
+            timeProvider,
+            LogManager.NextSequenceId(),
+            LogScopeSnapshot.Empty,
+            LogManager.MessagesDroppedEventId,
+            properties.Snapshot(),
+            attachment: null,
+            isMarkup: false,
+            CultureInfo.InvariantCulture,
+            initialTextCapacity: 0);
+        AppendFormatted(droppedCount);
+        AppendLiteral(" log messages were dropped because the logging queue was full");
     }
 
     public void Reset()
@@ -83,9 +112,9 @@ internal sealed class LogMessageInternal
         Attachment = null;
         IsMarkup = false;
         FormatProvider = CultureInfo.InvariantCulture;
-        Processor = null;
-        OverflowMode = default;
-        SyncSlot = -1;
+        Writers = [];
+        NestingDepth = 0;
+        SequenceId = 0;
         _textLength = 0;
     }
 
@@ -198,34 +227,44 @@ internal sealed class LogMessageInternal
     public void AppendFormatted<T>(T value, int alignment) where T : unmanaged, ISpanFormattable
         => AppendFormatted(value, alignment, format: null);
 
-    [SkipLocalsInit]
     public void AppendFormatted<T>(T value, int alignment, string? format) where T : unmanaged, ISpanFormattable
     {
-        Span<char> stackBuffer = stackalloc char[128];
-        if (value.TryFormat(stackBuffer, out var charsWritten, format, FormatProvider))
-        {
-            AppendAligned(stackBuffer[..charsWritten], alignment);
-            return;
-        }
-
-        var rented = ArrayPool<char>.Shared.Rent(512);
+        // The value is formatted in place, then moved when it needs padding on its left
+        var start = _textLength;
         try
         {
-            while (true)
+            int charsWritten;
+            while (!value.TryFormat(_textBuffer.AsSpan(start), out charsWritten, format, FormatProvider))
             {
-                if (value.TryFormat(rented, out charsWritten, format, FormatProvider))
-                {
-                    AppendAligned(rented.AsSpan(0, charsWritten), alignment);
-                    return;
-                }
-
-                ArrayPool<char>.Shared.Return(rented);
-                rented = ArrayPool<char>.Shared.Rent(rented.Length * 2);
+                GrowForFormattedValue();
             }
+
+            if ((uint)charsWritten > (uint)(_textBuffer!.Length - start))
+            {
+                throw new FormatException("TryFormat returned an invalid length.");
+            }
+
+            _textLength = start + charsWritten;
         }
-        finally
+        catch (Exception exception)
         {
-            ArrayPool<char>.Shared.Return(rented);
+            // An invalid format or a failing custom type must not make a log call throw
+            _textLength = start;
+            AppendLiteral("<format error: ");
+            AppendLiteral(exception.GetType().Name);
+            AppendLiteral(">");
+        }
+
+        var padding = Math.Abs((long)alignment) - (_textLength - start);
+        if (padding > 0)
+        {
+            var length = _textLength - start;
+            AppendSpaces((int)padding);
+            if (alignment > 0)
+            {
+                _textBuffer.AsSpan(start, length).CopyTo(_textBuffer.AsSpan(start + (int)padding));
+                _textBuffer.AsSpan(start, (int)padding).Fill(' ');
+            }
         }
     }
 
@@ -254,6 +293,17 @@ internal sealed class LogMessageInternal
         {
             AppendFormatted(value.Value, alignment, format);
         }
+    }
+
+    private void GrowForFormattedValue()
+    {
+        var available = _textBuffer!.Length - _textLength;
+        if (available > MaxFormattedValueLength)
+        {
+            throw new FormatException("The formatted value is too long.");
+        }
+
+        EnsureTextCapacity(_textLength + Math.Max(DefaultTextCapacity, available * 2));
     }
 
     private void EnsureTextCapacity(int requiredLength)

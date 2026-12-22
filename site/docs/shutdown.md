@@ -1,39 +1,57 @@
 ---
-title: "Shutdown Semantics"
+title: "Flush, Shutdown and Failures"
 ---
 
-# Shutdown Semantics
+# Flush, Shutdown and Failures
 
-`LogManager.Shutdown()` is synchronous and performs a coordinated stop:
+Logging must not be the reason why an application fails. A log call does not throw when a writer fails, when logging is
+not initialized or when it was shut down.
 
-1. Stop accepting new processing through the active manager instance.
-2. Dispose the active message processor.
-3. Flush and dispose all configured writers once.
-4. Reset logger state so existing logger references can be safely reused after a later `Initialize(...)`.
+## Flush
 
-## Synchronous mode
+`LogManager.Flush()` waits until the messages already logged are written, then flushes all writers. Logging continues
+during and after the call.
 
-- Calls are already processed inline.
-- `Shutdown()` mainly flushes/disposes writers.
+```csharp
+if (!LogManager.Flush(TimeSpan.FromSeconds(2)))
+{
+    // The timeout elapsed, or a writer failed
+}
+```
 
-## Asynchronous mode
+Writers are also flushed without a call:
 
-- The background consumer drains queued messages before exiting.
-- Writers are flushed as part of normal drain behavior.
-- On shutdown, the processor waits for the background thread with a bounded timeout.
-- If the background thread does not stop before timeout, a timeout error is reported through `LogManagerConfig.AsyncErrorHandler` (when configured) and counted in `LogManager.GetDiagnostics().ErrorCount`.
+| Setting of `LogManagerConfig` | Default | Effect |
+| --- | --- | --- |
+| `FlushLevel` | `Fatal` | Flushes after each message of this level or above, in both modes |
+| `FlushOnProcessExit` | `true` | Flushes when the process exits and on an unhandled exception |
+| `AsyncBatchSize` | 1024 | Asynchronous mode: flushes after this number of messages, even if more are waiting |
+| `AsyncFlushInterval` | 1 second | Asynchronous mode: flushes the messages written for this long |
+| `AsyncFlushOnIdle` | `true` | Asynchronous mode: flushes as soon as the queue is empty |
 
-If a writer blocks indefinitely, shutdown returns after the timeout rather than hanging forever.
+Set `AsyncFlushOnIdle` to `false` for a writer whose flush is expensive, such as a database or a network.
 
-## In-flight messages
+In synchronous mode, writers are only flushed by `Flush()`, by `FlushLevel` and at the end, unless they flush by themselves
+(see `AutoFlush` in [File and JSON Writers](file-writer.md)).
 
-- Messages already enqueued before shutdown are processed when possible.
-- Messages attempted after shutdown are not processed by an active manager.
-- Existing logger references are reset and reconfigured on the next `Initialize(...)`.
+## Shutdown
 
-## Recommended usage
+`LogManager.Shutdown()` stops logging, writes the messages already logged, then flushes and disposes each writer once.
 
-For service/hosted apps:
+```csharp
+var result = LogManager.Shutdown(TimeSpan.FromSeconds(10));
+if (!result.IsComplete)
+{
+    Console.Error.WriteLine($"{result.LostMessages} log messages were lost");
+}
+```
+
+- Without an argument, it waits for `LogManagerConfig.ShutdownTimeout` (5 seconds by default). Pass
+  `Timeout.InfiniteTimeSpan` to wait for as long as it takes.
+- After the timeout, the remaining messages are discarded and counted in `LogShutdownResult.LostMessages`.
+- A writer is never disposed while it is in use. If one is stuck, `Shutdown` returns with `WritersClosed` set to
+  `false`, and the writers are closed if it ever ends its work.
+- Loggers remain valid. Their calls do nothing until the next `Initialize`, which configures them again.
 
 ```csharp
 try
@@ -46,12 +64,39 @@ finally
 }
 ```
 
-For tests:
+In tests, call `LogManager.Shutdown()` in both setup and cleanup to isolate their state.
 
-- Call `LogManager.Shutdown()` in both setup and cleanup hooks to isolate state between tests.
+## Changing writers at runtime
+
+`LogManagerConfig.ApplyChanges()` publishes the current configuration. A writer that is no longer part of it is flushed and
+disposed once the messages logged before the change are written, and `ApplyChanges` returns after that. Do not use
+this writer again.
+
+## Writer failures
+
+A writer that throws does not prevent the other writers from receiving the message. The failure is counted
+(`LogManager.GetDiagnostics().ErrorCount`, and `ErrorCount` of the writer) and reported:
+
+```csharp
+config.ErrorHandler = static error =>
+    Console.Error.WriteLine($"[logging] {error.Kind} of {error.Writer}: {error.Exception.Message}");
+```
+
+The handler runs on the thread that used the writer. It can log: a failure caused by its own messages is counted, but does
+not call it again.
+
+Set `ThrowOnWriterError` to `true` to get the first exception in the log call, once all writers received the message. It only
+applies to the synchronous mode, and is mostly useful in tests.
+
+## Writers that log
+
+A writer, or the code it calls, can log. To prevent it from feeding itself forever, a message logged while writing such a
+message is dropped. In asynchronous mode, these messages are also dropped instead of waiting when the queue is full,
+because the thread that would make room may be the one that waits.
+
+A writer that calls `Flush()` gets `false`, and one that calls `Shutdown()` does not wait for the end of its own work.
 
 See also:
 
-- [User Guide](readme.md)
 - [Thread Safety](thread-safety.md)
 - [Filtering and Routing](filtering.md)

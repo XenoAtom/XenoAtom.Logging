@@ -16,6 +16,8 @@ public sealed class LogManagerConfig
 
     internal Action? ApplyChangesCallback;
 
+    private Action<Exception>? _asyncErrorHandler;
+
     /// <summary>
     /// Initializes a new instance of <see cref="LogManagerConfig"/>.
     /// </summary>
@@ -34,19 +36,78 @@ public sealed class LogManagerConfig
     /// Gets or sets the target queue capacity for asynchronous processing.
     /// </summary>
     /// <remarks>
-    /// This value is used by <see cref="LogMessageAsyncProcessor"/> to decide when overflow policies
-    /// (drop, block, allocate) are applied and must be greater than zero.
+    /// The overflow mode of the logger applies when the queue is full. The value must be greater than zero.
     /// </remarks>
     public int AsyncLogMessageQueueCapacity { get; set; } = 8192;
 
     /// <summary>
-    /// Gets or sets an optional callback invoked when the asynchronous processor observes a writer/dispatch error.
+    /// Gets or sets the number of messages after which writers are flushed in asynchronous mode, even if the queue is never empty.
+    /// </summary>
+    public int AsyncBatchSize { get; set; } = 1024;
+
+    /// <summary>
+    /// Gets or sets the time after which a written message is flushed in asynchronous mode, even if the queue is never empty.
+    /// </summary>
+    public TimeSpan AsyncFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether writers are flushed as soon as the asynchronous queue is empty.
     /// </summary>
     /// <remarks>
-    /// This callback is invoked on the async processor thread and should execute quickly.
+    /// Set it to <see langword="false"/> when a flush is expensive, to group more messages: a message is then flushed after
+    /// <see cref="AsyncBatchSize"/> messages or <see cref="AsyncFlushInterval"/>.
     /// </remarks>
-    public Action<Exception>? AsyncErrorHandler { get; set; }
-    
+    public bool AsyncFlushOnIdle { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the level from which writers are flushed right after a message, in both modes.
+    /// </summary>
+    /// <remarks>The default is <see cref="LogLevel.Fatal"/>. Use <see cref="LogLevel.None"/> to disable it.</remarks>
+    public LogLevel FlushLevel { get; set; } = LogLevel.Fatal;
+
+    /// <summary>
+    /// Gets or sets the time to wait for writers when logging is shut down or flushed without an explicit timeout, and when
+    /// a writer is removed. Use <see cref="Timeout.InfiniteTimeSpan"/> to wait without limit.
+    /// </summary>
+    public TimeSpan ShutdownTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether writers are flushed when the process exits or fails with an unhandled exception.
+    /// </summary>
+    public bool FlushOnProcessExit { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets an optional callback invoked for each error of a writer, in both modes.
+    /// </summary>
+    /// <remarks>
+    /// The callback is invoked on the thread that runs the writer, possibly on several threads at once in synchronous mode. It
+    /// should return quickly. An exception it throws is ignored, and it is not called for an error that it causes itself.
+    /// </remarks>
+    public Action<LogError>? ErrorHandler { get; set; }
+
+    /// <summary>
+    /// Gets or sets an optional callback invoked with the exception of each error of a writer.
+    /// </summary>
+    [Obsolete("Use ErrorHandler instead: it is called in both modes and tells which writer failed.")]
+    public Action<Exception>? AsyncErrorHandler
+    {
+        get => _asyncErrorHandler;
+        set
+        {
+            _asyncErrorHandler = value;
+            ErrorHandler = value is null ? null : error => value(error.Exception);
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether an exception of a writer is thrown to the code that logs, in synchronous mode.
+    /// </summary>
+    /// <remarks>
+    /// This is meant for tests. The exception is thrown once all writers received the message. The default is
+    /// <see langword="false"/>: a failure of the logging system does not affect the application.
+    /// </remarks>
+    public bool ThrowOnWriterError { get; set; }
+
     /// <summary>
     /// Gets the root logger configuration applied to all categories.
     /// </summary>
@@ -109,6 +170,12 @@ public sealed class LogManagerConfig
     /// <summary>
     /// Applies pending configuration changes to already-created loggers.
     /// </summary>
+    /// <remarks>
+    /// Writers that are not in the configuration anymore receive the messages logged before this call, then they are flushed
+    /// and disposed. This method waits for it, for at most <see cref="ShutdownTimeout"/>. The settings of this class other
+    /// than levels, overflow modes, writers and <see cref="ErrorHandler"/> are only read by the initialization.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A writer configuration is invalid.</exception>
     public void ApplyChanges()
     {
         ApplyChangesCallback?.Invoke();

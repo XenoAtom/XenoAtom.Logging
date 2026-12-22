@@ -4,6 +4,13 @@
 
 namespace XenoAtom.Logging;
 
+/// <summary>
+/// Caches the messages of the synchronous mode per thread.
+/// </summary>
+/// <remarks>
+/// A rented message leaves the cache, so one that is never returned (a value of an interpolated string threw) is only
+/// replaced by a new one. The second slot serves a message logged while another one is being built.
+/// </remarks>
 internal static class LogMessageInternalThreadCache
 {
     [ThreadStatic]
@@ -12,44 +19,44 @@ internal static class LogMessageInternalThreadCache
     [ThreadStatic]
     private static LogMessageInternal? _message1;
 
-    [ThreadStatic]
-    private static int _inUseMask;
-
-    public static bool TryRent(out LogMessageInternal message, out int slot)
+    public static LogMessageInternal Rent()
     {
-        slot = -1;
-        message = null!;
-
-        var mask = _inUseMask;
-        if ((mask & 1) == 0)
+        var message = _message0;
+        if (message is not null)
         {
-            _inUseMask = mask | 1;
-            _message0 ??= new LogMessageInternal();
-            message = _message0;
-            slot = 0;
-            return true;
+            _message0 = null;
+            return message;
         }
 
-        if ((mask & 2) == 0)
+        message = _message1;
+        if (message is not null)
         {
-            _inUseMask = mask | 2;
-            _message1 ??= new LogMessageInternal();
-            message = _message1;
-            slot = 1;
-            return true;
+            _message1 = null;
+            return message;
         }
 
-        return false;
+        return new LogMessageInternal();
     }
 
-    public static void Return(int slot)
+    /// <summary>
+    /// Resets a message and gives it back. The caller must not use it anymore.
+    /// </summary>
+    public static void Return(LogMessageInternal message)
     {
-        if ((uint)slot > 1u)
-        {
-            return;
-        }
+        message.Reset();
+        message.TrimRetainedTextBuffer();
 
-        _inUseMask &= ~(1 << slot);
+        if (_message0 is null)
+        {
+            _message0 = message;
+        }
+        else if (_message1 is null)
+        {
+            _message1 = message;
+        }
+        else
+        {
+            message.TrimRetainedTextBuffer(0);
+        }
     }
 }
-

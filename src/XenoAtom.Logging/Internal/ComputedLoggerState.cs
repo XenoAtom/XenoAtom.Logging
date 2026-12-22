@@ -3,17 +3,22 @@
 // See license.txt file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace XenoAtom.Logging;
 
-internal class ComputedLoggerState
+internal sealed class ComputedLoggerState
 {
-    public ComputedLoggerState(LogLevel level, LoggerOverflowMode overflowMode)
+    public ComputedLoggerState(LogMessageProcessor processor, LogConfigurationGeneration generation, LogLevel level, LoggerOverflowMode overflowMode)
     {
+        Processor = processor;
+        Generation = generation;
         Level = level;
         OverflowMode = overflowMode;
     }
+
+    public readonly LogMessageProcessor Processor;
+
+    public readonly LogConfigurationGeneration Generation;
 
     public readonly LogLevel Level;
 

@@ -8,15 +8,23 @@ namespace XenoAtom.Logging;
 /// The base class for a log writer.
 /// </summary>
 /// <remarks>
-/// Writer instances can receive concurrent calls to <see cref="Log"/> depending on processor mode.
+/// <para>
+/// The <see cref="LogManager"/> owns the writers of its configuration: it flushes and disposes them when logging is shut
+/// down, or when <see cref="LogManagerConfig.ApplyChanges"/> finds that they were removed.
+/// </para>
+/// <para>
+/// In synchronous mode, <see cref="Log"/> and <see cref="Flush()"/> can be called concurrently. In asynchronous mode, a
+/// single thread makes all calls. A writer that throws does not affect the other writers.
+/// </para>
+/// <para>
 /// Configure filters before initialization and avoid mutating filter collections while logging is active.
+/// </para>
 /// </remarks>
 public abstract class LogWriter : IDisposable
 {
-    private LogFilter[] _acceptFilters; // Frozen array of accept filters (to avoid multi-threading issues)
-    private LogFilter[] _rejectFilters; // Frozen array of reject filters (to avoid multi-threading issues)
-    private bool _hasFilters;
-    private long _configVersion;
+    private volatile FrozenFilters? _filters; // Snapshot used while logging, null without filters
+    private volatile bool _needsFlush;
+    private long _errorCount;
 
     /// <summary>
     /// Default formatter buffer size used by writers.
@@ -28,10 +36,8 @@ public abstract class LogWriter : IDisposable
     /// </summary>
     protected LogWriter()
     {
-        _acceptFilters = [];
-        _rejectFilters = [];
     }
-    
+
     /// <summary>
     /// The minimum level this writer will log
     /// </summary>
@@ -55,6 +61,11 @@ public abstract class LogWriter : IDisposable
     public List<LogFilter> RejectFilters { get; } = new();
 
     /// <summary>
+    /// Gets the number of exceptions thrown by this writer or its filters.
+    /// </summary>
+    public long ErrorCount => Interlocked.Read(ref _errorCount);
+
+    /// <summary>
     /// Disposes this writer.
     /// </summary>
     public virtual void Dispose()
@@ -62,28 +73,54 @@ public abstract class LogWriter : IDisposable
     }
 
     /// <summary>
-    /// Flushes this writer.
+    /// Writes what this writer still buffers.
     /// </summary>
     public virtual void Flush()
     {
     }
 
     /// <summary>
-    /// Internal method to freeze the configuration of this writer, called by <see cref="LogManager"/>
+    /// Writes what this writer still buffers, within a timeout.
     /// </summary>
-    internal void Configure(long configVersion)
+    /// <param name="timeout">The maximum time to wait. The default implementation ignores it and calls <see cref="Flush()"/>.</param>
+    /// <returns><see langword="true"/> if everything was written; <see langword="false"/> if the timeout elapsed first.</returns>
+    public virtual bool Flush(TimeSpan timeout)
     {
-        // Don't reconfigure if the version is the same
-        if (_configVersion == configVersion)
+        Flush();
+        return true;
+    }
+
+    /// <summary>
+    /// Called when a batch of messages ends, if this writer received at least one message of the batch.
+    /// </summary>
+    /// <remarks>
+    /// A batch ends when the asynchronous queue is empty, after <see cref="LogManagerConfig.AsyncBatchSize"/> messages or after
+    /// <see cref="LogManagerConfig.AsyncFlushInterval"/>, and in both modes after a message at
+    /// <see cref="LogManagerConfig.FlushLevel"/>. The default implementation calls <see cref="Flush()"/>. A writer to a
+    /// database can commit one transaction here.
+    /// </remarks>
+    protected internal virtual void OnBatchCompleted() => Flush();
+
+    /// <summary>
+    /// Takes a snapshot of the filters, called by <see cref="LogManager"/> when a configuration is applied.
+    /// </summary>
+    internal void FreezeFilters()
+        => _filters = AcceptFilters.Count > 0 || RejectFilters.Count > 0 ? new FrozenFilters([.. AcceptFilters], [.. RejectFilters]) : null;
+
+    internal void IncrementErrorCount() => Interlocked.Increment(ref _errorCount);
+
+    /// <summary>
+    /// Determines whether this writer received a message since the last call to this method.
+    /// </summary>
+    internal bool TakeNeedsFlush()
+    {
+        if (!_needsFlush)
         {
-            return;
+            return false;
         }
 
-        // Freeze the filters to avoid multi-threading issues
-        _acceptFilters = AcceptFilters.ToArray();
-        _rejectFilters = RejectFilters.ToArray();
-        _hasFilters = _acceptFilters.Length > 0 || _rejectFilters.Length > 0;
-        _configVersion = configVersion;
+        _needsFlush = false;
+        return true;
     }
 
     /// <summary>
@@ -91,8 +128,8 @@ public abstract class LogWriter : IDisposable
     /// </summary>
     /// <param name="logMessage">The message to log.</param>
     /// <remarks>
-    /// Implementations must be thread-safe. In synchronous processor mode, this method may be called concurrently
-    /// from multiple producer threads.
+    /// Implementations must be thread-safe. In synchronous mode, this method is called concurrently from the threads that log.
+    /// The message is only valid during the call.
     /// </remarks>
     protected abstract void Log(LogMessage logMessage);
 
@@ -107,42 +144,40 @@ public abstract class LogWriter : IDisposable
             return;
         }
 
-        // If we have filters, we need to apply them
-        // otherwise skip the filters checks entirely
-        if (_hasFilters)
+        if (_filters is { } filters && !filters.Accepts(logMessage))
         {
-            // If at least one reject filter then we reject the log message
-            var rejectFilters = _rejectFilters;
+            return;
+        }
+
+        if (!_needsFlush)
+        {
+            _needsFlush = true;
+        }
+
+        Log(logMessage);
+    }
+
+    private sealed class FrozenFilters(LogFilter[] acceptFilters, LogFilter[] rejectFilters)
+    {
+        public bool Accepts(LogMessage logMessage)
+        {
             foreach (var filter in rejectFilters)
             {
                 if (filter(logMessage))
                 {
-                    return;
+                    return false;
                 }
             }
 
-            // If at least one accept filter then we accept the log message
-            // If we have no accept filters, we accept the log message
-            var acceptFilters = _acceptFilters;
-            if (acceptFilters.Length > 0)
+            foreach (var filter in acceptFilters)
             {
-                bool accepted = false;
-                foreach (var filter in acceptFilters)
+                if (filter(logMessage))
                 {
-                    if (filter(logMessage))
-                    {
-                        accepted = true;
-                        break;
-                    }
-                }
-
-                if (!accepted)
-                {
-                    return;
+                    return true;
                 }
             }
-        }
 
-        Log(logMessage);
+            return acceptFilters.Length == 0;
+        }
     }
 }

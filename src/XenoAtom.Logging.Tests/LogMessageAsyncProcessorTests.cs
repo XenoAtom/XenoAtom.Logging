@@ -76,7 +76,7 @@ public class LogMessageAsyncProcessorTests
         var writer = new ConcurrentCaptureWriter();
         var config = CreateConfig(writer);
         config.AsyncLogMessageQueueCapacity = 1;
-        config.RootLogger.OverflowMode = LoggerOverflowMode.Allocate;
+        config.RootLogger.OverflowMode = LoggerOverflowMode.Block;
         LogManager.InitializeForAsync(config);
         var logger = LogManager.GetLogger("Tests.Async.Shutdown");
 
@@ -280,7 +280,9 @@ public class LogMessageAsyncProcessorTests
         var writer = new NoRequirementsCountingWriter();
         var config = CreateConfig(writer);
         config.AsyncLogMessageQueueCapacity = 256;
+#pragma warning disable CS0618 // Obsolete, but still supported
         config.RootLogger.OverflowMode = LoggerOverflowMode.Allocate;
+#pragma warning restore CS0618
         LogManager.InitializeForAsync(config);
         var logger = LogManager.GetLogger("Tests.Async.Allocate");
 
@@ -340,7 +342,9 @@ public class LogMessageAsyncProcessorTests
         var writer = new ThrowingWriter();
         var observedErrors = new ConcurrentQueue<Exception>();
         var config = CreateConfig(writer);
+#pragma warning disable CS0618 // Obsolete, but still supported
         config.AsyncErrorHandler = observedErrors.Enqueue;
+#pragma warning restore CS0618
         LogManager.InitializeForAsync(config);
         var logger = LogManager.GetLogger("Tests.Async.WriterFailure");
 
@@ -454,10 +458,4 @@ public class LogMessageAsyncProcessorTests
         }
     }
 
-    private static void WaitForCount(NoRequirementsCountingWriter writer, int expectedCount, TimeSpan timeout)
-    {
-        WaitUntil(() => writer.Count >= expectedCount, timeout);
-    }
-
-    // Buffer pool allocation assertions removed: async pipeline no longer uses LogBufferPool.
 }

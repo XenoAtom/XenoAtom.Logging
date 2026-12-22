@@ -115,8 +115,9 @@ MEL provider behavior depends on each provider implementation.
 
 - `InitializeForAsync(config)`
 - `AsyncLogMessageQueueCapacity`
-- `OverflowMode` (`Drop`, `DropAndNotify`, `Block`, `Allocate`)
-- `AsyncErrorHandler`
+- `OverflowMode` (`Drop`, `DropAndNotify`, `Block`)
+- `AsyncBatchSize`, `AsyncFlushInterval` and `AsyncFlushOnIdle`
+- `ErrorHandler` (also used in synchronous mode)
 
 Use `Block` when correctness is more important than producer latency.
 
@@ -134,4 +135,4 @@ Use `Block` when correctness is more important than producer latency.
 - Using `Drop` overflow in critical audit paths.
 - Mutating config/filter collections from multiple threads without synchronization.
 
-See [Thread Safety](thread-safety.md) and [Shutdown Semantics](shutdown.md) for operational guidance.
+See [Thread Safety](thread-safety.md) and [Flush, Shutdown and Failures](shutdown.md) for operational guidance.

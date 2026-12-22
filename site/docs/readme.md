@@ -20,7 +20,7 @@ This section is organized as a practical map: start quickly, then go deeper by t
 
 - [Filtering and Routing](filtering.md): logger hierarchy, writer fan-out, and filters.
 - [File and JSON Writers](file-writer.md): rolling files, retention, JSONL output, and failure handling.
-- [Shutdown Semantics](shutdown.md): flushing and lifecycle behavior at app exit.
+- [Flush, Shutdown and Failures](shutdown.md): when messages reach their destination, and what happens when a writer fails.
 - [Thread Safety](thread-safety.md): what is safe concurrently and what must be configured carefully.
 
 ## Formatting and generated APIs
@@ -45,4 +45,4 @@ This section is organized as a practical map: start quickly, then go deeper by t
 3. [File and JSON Writers](file-writer.md)
 4. [Log Formatters](log-formatter.md)
 5. [Thread Safety](thread-safety.md)
-6. [Shutdown Semantics](shutdown.md)
+6. [Flush, Shutdown and Failures](shutdown.md)

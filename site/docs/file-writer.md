@@ -171,9 +171,9 @@ var options = new FileLogWriterOptions("logs/app.log")
 
 Modes:
 
-- `Throw`: rethrow I/O failures.
+- `Throw`: report I/O failures to `LogManagerConfig.ErrorHandler`.
 - `Ignore`: drop the failed write.
-- `Retry`: retry and then rethrow when retries are exhausted.
+- `Retry`: retry, then report the failure like `Throw` when retries are exhausted.
 
 ## Operational guidance
 
@@ -181,5 +181,5 @@ Modes:
 - Set `AutoFlush = true` only when strict durability per message is required.
 - Prefer daily rolling plus size limit for long-running services.
 - Keep retention finite to cap disk usage.
-- In async mode, writer failures do not throw on the producer thread; configure `LogManagerConfig.AsyncErrorHandler` to observe them.
-- Use `LogManager.GetDiagnostics()` to monitor async queue pressure, dropped messages, and async error count.
+- Writer failures do not throw in log calls; configure `LogManagerConfig.ErrorHandler` to observe them.
+- Use `LogManager.GetDiagnostics()` to monitor async queue pressure, dropped messages, and error count.

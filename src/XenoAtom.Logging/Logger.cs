@@ -2,7 +2,6 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace XenoAtom.Logging;
@@ -11,17 +10,21 @@ namespace XenoAtom.Logging;
 /// Represents a logger bound to a category name.
 /// </summary>
 /// <remarks>
-/// Instances are safe for concurrent log calls after <see cref="LogManager"/> initialization.
+/// Instances are safe for concurrent log calls. Before the initialization of <see cref="LogManager"/> and after its shutdown,
+/// all levels are disabled and log calls do nothing.
 /// </remarks>
 public sealed partial class Logger
 {
+    // Above all levels, so that nothing is logged
+    private const int DisabledLevel = int.MaxValue;
+
     private int _level;
     private ComputedLoggerState? _state;
 
     internal Logger(string name)
     {
         Name = name;
-        _level = (int)LogLevel.None;
+        _level = DisabledLevel;
     }
 
     /// <summary>
@@ -33,10 +36,14 @@ public sealed partial class Logger
     /// Determines whether this logger is enabled for the specified <paramref name="level"/>.
     /// </summary>
     /// <param name="level">The log level to evaluate.</param>
-    /// <returns><see langword="true"/> when the level is enabled; otherwise <see langword="false"/>.</returns>
-    public bool IsEnabled(LogLevel level) => (int)level >= Volatile.Read(ref _level);
+    /// <returns>
+    /// <see langword="true"/> when a writer can receive messages at this level; <see langword="false"/> otherwise, and for
+    /// <see cref="LogLevel.All"/> and <see cref="LogLevel.None"/>, which are not levels of messages.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool IsEnabled(LogLevel level) => (int)level >= Volatile.Read(ref _level) && level is > LogLevel.All and < LogLevel.None;
 
-    internal LoggerOverflowMode OverflowMode => Volatile.Read(ref _state)?.OverflowMode ?? LoggerOverflowMode.Default;
+    internal ComputedLoggerState? State => Volatile.Read(ref _state);
 
     /// <summary>
     /// Begins a logging scope that appends <paramref name="properties"/> to subsequent log messages.
@@ -52,26 +59,50 @@ public sealed partial class Logger
     internal void Configure(ComputedLoggerState state)
     {
         Volatile.Write(ref _state, state);
-        Volatile.Write(ref _level, (int)state.Level);
+        // A level without any writer is disabled, which also saves formatting its messages
+        var level = Math.Max((int)state.Level, (int)LogLevel.Trace);
+        while (level < (int)LogLevel.None && state.WritersPerLevel[level].Length == 0)
+        {
+            level++;
+        }
+
+        Volatile.Write(ref _level, level >= (int)LogLevel.None ? DisabledLevel : level);
     }
 
-    internal LogWriter[] GetLogWriters(LogLevel level) => Volatile.Read(ref _state)?.WritersPerLevel[(int)level] ?? [];
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Log(InterpolatedLogMessageInternal message)
+    internal void Disable()
     {
-        if (Volatile.Read(ref _state) is null) ThrowLogManagerNotInitialized();
-        message.Log();
-    }
-
-    internal void ResetAfterShutdown()
-    {
+        Volatile.Write(ref _level, DisabledLevel);
         Volatile.Write(ref _state, null);
     }
 
-    [DoesNotReturn, MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ThrowLogManagerNotInitialized()
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Log(InterpolatedLogMessageInternal message) => message.Log();
+
+    /// <summary>
+    /// Gives a message to the current configuration, which owns it from now on.
+    /// </summary>
+    internal void Submit(LogMessageInternal message)
     {
-        throw new InvalidOperationException("The LogManager is not initialized. Call LogManager.Initialize(config) first");
+        while (State is { } state)
+        {
+            if (state.Generation.TryEnter(out var stripe))
+            {
+                try
+                {
+                    state.Processor.Log(message, state.WritersPerLevel[(int)message.Level], state.OverflowMode);
+                }
+                finally
+                {
+                    state.Generation.Exit(stripe);
+                }
+
+                return;
+            }
+
+            // The generation was closed after its replacement was published: read the state again
+        }
+
+        // Logging was shut down while the message was being built
+        LogMessageInternalThreadCache.Return(message);
     }
 }

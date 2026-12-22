@@ -460,7 +460,9 @@ public class FileLogWriterTests
                 ArchiveFileNameFormatter = static _ => "nested/output.txt"
             });
 
-        LogManager.Initialize(CreateConfig(writer));
+        var config = CreateConfig(writer);
+        config.ThrowOnWriterError = true;
+        LogManager.Initialize(config);
         var logger = LogManager.GetLogger("Tests.File.Archive.InvalidFormatter");
         logger.Info("first");
 

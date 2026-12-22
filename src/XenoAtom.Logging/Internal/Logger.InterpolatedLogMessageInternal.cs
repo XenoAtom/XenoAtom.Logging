@@ -16,51 +16,45 @@ public sealed partial class Logger
     {
         private readonly LogMessageInternal? _message;
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static LoggerOverflowMode ResolveOverflowMode(Logger logger)
-        {
-            var mode = logger.OverflowMode;
-            return mode == LoggerOverflowMode.Default ? LoggerOverflowMode.DropAndNotify : mode;
-        }
-
-        private static bool TryCreateMessage(
+        /// <summary>
+        /// Creates a message for the current configuration of the logger.
+        /// </summary>
+        /// <returns>The message, or <see langword="null"/> if it is dropped or if logging was just shut down.</returns>
+        private static LogMessageInternal? TryCreateMessage(
             Logger logger,
-            LoggerOverflowMode overflowMode,
-            out LogMessageInternal? message)
+            LogLevel level,
+            LogEventId eventId,
+            LogPropertiesSnapshot properties,
+            object? attachment,
+            bool isMarkup,
+            int initialTextCapacity)
         {
-            var processor = LogManager.Processor ?? ThrowLogManagerNotInitialized();
-
-            if (processor is LogMessageAsyncProcessor asyncProcessor)
+            if (logger.State is { } state)
             {
-                if (!asyncProcessor.TryRentMessage(overflowMode, out var asyncMessage))
+                // A dropped message also takes a sequence id, which makes it visible as a gap
+                var processor = state.Processor;
+                var sequenceId = processor.NextSequenceId();
+                if (processor.TryRent(level, state.OverflowMode, out var message))
                 {
-                    message = null;
-                    return false;
+                    message.Initialize(
+                        logger,
+                        level,
+                        processor.TimeProvider,
+                        sequenceId,
+                        LogScopeContext.CaptureSnapshot(),
+                        eventId,
+                        properties,
+                        attachment,
+                        isMarkup,
+                        CultureInfo.InvariantCulture,
+                        initialTextCapacity);
+                    return message;
                 }
+            }
 
-                asyncMessage!.Processor = processor;
-                asyncMessage.OverflowMode = overflowMode;
-                asyncMessage.SyncSlot = -1;
-                message = asyncMessage;
-                return true;
-            }
-            else if (!LogMessageInternalThreadCache.TryRent(out var syncMessage, out var syncSlot))
-            {
-                message = null;
-                return false;
-            }
-            else
-            {
-                syncMessage.Processor = processor;
-                syncMessage.OverflowMode = overflowMode;
-                syncMessage.SyncSlot = syncSlot;
-                message = syncMessage;
-                return true;
-            }
+            properties.Dispose();
+            return null;
         }
-
-        [DoesNotReturn, MethodImpl(MethodImplOptions.NoInlining)]
-        private static LogMessageProcessor ThrowLogManagerNotInitialized() => throw new InvalidOperationException("The LogManager processor is not initialized.");
 
         private InterpolatedLogMessageInternal(
             Logger logger,
@@ -70,27 +64,7 @@ public sealed partial class Logger
             object? attachment,
             bool isMarkup)
         {
-            if (TryCreateMessage(logger, ResolveOverflowMode(logger), out var message))
-            {
-                _message = message;
-                message!.Initialize(
-                    logger,
-                    level,
-                    LogManager.TimeProvider.GetUtcNow(),
-                    Thread.CurrentThread,
-                    LogScopeContext.CaptureSnapshot(),
-                    eventId,
-                    properties,
-                    attachment,
-                    isMarkup,
-                    CultureInfo.InvariantCulture,
-                    initialTextCapacity: 0);
-            }
-            else
-            {
-                _message = null;
-                properties.Dispose();
-            }
+            _message = TryCreateMessage(logger, level, eventId, properties, attachment, isMarkup, initialTextCapacity: 0);
         }
 
         public InterpolatedLogMessageInternal(Logger logger, LogLevel level, string msg)
@@ -310,59 +284,22 @@ public sealed partial class Logger
             bool hasProperties,
             out bool enabled)
         {
-            var localEnabled = logger.IsEnabled(level);
-            enabled = localEnabled;
-            if (!localEnabled)
-            {
-                _message = null;
-                return;
-            }
-
-            var propertiesSnapshot = hasProperties ? properties.Snapshot() : LogPropertiesSnapshot.Empty;
-            if (!TryCreateMessage(logger, ResolveOverflowMode(logger), out var message))
+            if (!logger.IsEnabled(level))
             {
                 enabled = false;
                 _message = null;
-                propertiesSnapshot.Dispose();
                 return;
             }
 
-            _message = message;
-            var estimatedTextLength = Math.Max(0, literalLength + (formattedCount * 8));
-            message!.Initialize(
+            _message = TryCreateMessage(
                 logger,
                 level,
-                LogManager.TimeProvider.GetUtcNow(),
-                Thread.CurrentThread,
-                LogScopeContext.CaptureSnapshot(),
                 eventId,
-                propertiesSnapshot,
+                hasProperties ? properties.Snapshot() : LogPropertiesSnapshot.Empty,
                 attachment,
                 isMarkup,
-                CultureInfo.InvariantCulture,
-                estimatedTextLength);
-        }
-
-        public bool IsLoggerEnabled => _message is not null;
-
-        public void AppendEventId(LogEventId eventId)
-        {
-            if (_message is null)
-            {
-                return;
-            }
-
-            // EventId is immutable in the internal message once initialized for now.
-        }
-
-        public void AppendException(object? attachment)
-        {
-            if (_message is null)
-            {
-                return;
-            }
-
-            // Attachment is immutable in the internal message once initialized for now.
+                initialTextCapacity: literalLength + (formattedCount * 8));
+            enabled = _message is not null;
         }
 
         public void AppendLiteral(ReadOnlySpan<char> s)
@@ -437,31 +374,9 @@ public sealed partial class Logger
 
         public void Log()
         {
-            var message = _message;
-            if (message is null)
+            if (_message is { } message)
             {
-                return;
-            }
-
-            var processor = message.Processor!;
-            var syncSlot = message.SyncSlot;
-
-            if (syncSlot < 0)
-            {
-                // Async path: ownership transfers to the async processor which returns it to the pool.
-                processor.Log(message, message.OverflowMode);
-                return;
-            }
-
-            // Sync path
-            try
-            {
-                processor.Log(message, message.OverflowMode);
-            }
-            finally
-            {
-                message.Reset();
-                LogMessageInternalThreadCache.Return(syncSlot);
+                message.Logger.Submit(message);
             }
         }
     }

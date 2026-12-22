@@ -7,15 +7,19 @@ namespace XenoAtom.Logging;
 /// <summary>
 /// Defines the behavior when the asynchronous queue reaches capacity.
 /// </summary>
+/// <remarks>
+/// The last eighth of the queue is reserved for messages at <see cref="LogLevel.Warn"/> and above, so that a flood of less
+/// important messages cannot push them out. A message logged by a writer is dropped instead of blocking.
+/// </remarks>
 public enum LoggerOverflowMode
 {
     /// <summary>
-    /// Drops the message and increments the dropped-message counter.
+    /// Drops the message. Once there is room again, a warning with the number of dropped messages is written.
     /// </summary>
     DropAndNotify,
 
     /// <summary>
-    /// Silently drops the message.
+    /// Drops the message. The drop is only visible in <see cref="LogManager.GetDiagnostics"/>.
     /// </summary>
     Drop,
 
@@ -25,8 +29,9 @@ public enum LoggerOverflowMode
     Block,
 
     /// <summary>
-    /// Allows queue growth beyond capacity.
+    /// Same as <see cref="Block"/>. The queue never grew beyond its capacity.
     /// </summary>
+    [Obsolete("Use Block instead: this mode has always blocked.")]
     Allocate,
 
     /// <summary>

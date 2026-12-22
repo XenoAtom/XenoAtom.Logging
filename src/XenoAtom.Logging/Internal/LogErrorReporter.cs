@@ -1,0 +1,41 @@
+// Copyright (c) Alexandre Mutel. All rights reserved.
+// Licensed under the BSD-Clause 2 license.
+// See license.txt file in the project root for full license information.
+
+namespace XenoAtom.Logging;
+
+/// <summary>
+/// Counts the errors of writers and forwards them to the handler of the user.
+/// </summary>
+internal sealed class LogErrorReporter(Func<Action<LogError>?> getHandler)
+{
+    private long _count;
+
+    public long Count => Interlocked.Read(ref _count);
+
+    public void Report(LogWriter? writer, LogErrorKind kind, Exception exception)
+    {
+        Interlocked.Increment(ref _count);
+        writer?.IncrementErrorCount();
+
+        // A handler that logs to the failing writer must not call itself
+        if (LogDispatchContext.IsInErrorHandler)
+        {
+            return;
+        }
+
+        LogDispatchContext.IsInErrorHandler = true;
+        try
+        {
+            getHandler()?.Invoke(new LogError(writer, kind, exception));
+        }
+        catch
+        {
+            // A failing handler must not stop logging.
+        }
+        finally
+        {
+            LogDispatchContext.IsInErrorHandler = false;
+        }
+    }
+}
