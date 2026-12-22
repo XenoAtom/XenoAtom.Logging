@@ -2,24 +2,24 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
-using System.Numerics;
-using System.Runtime.InteropServices;
-
 namespace XenoAtom.Logging;
 
 /// <summary>
-/// The writers of one applied configuration, with the number of log calls using them.
+/// The writers of one applied configuration, which also knows whether a log call uses them.
 /// </summary>
 /// <remarks>
 /// Each configuration change publishes a new generation and closes the previous one. Writers that were removed can be
-/// disposed once the closed generation is quiescent, because no log call can reach them anymore.
+/// disposed once the closed generation is quiescent, because no log call can reach them anymore. Log calls are frequent and
+/// configuration changes are not, so a log call only writes to the state of its own thread, and Close() pays for the
+/// synchronization.
 /// </remarks>
 internal sealed class LogConfigurationGeneration
 {
-    private static readonly int StripeMask = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(Environment.ProcessorCount, 1, 64)) - 1;
+    private static int _lastId;
 
     private readonly LogMessageProcessor _processor;
-    private readonly Stripe[] _stripes = new Stripe[StripeMask + 1];
+    private readonly int _id = Interlocked.Increment(ref _lastId);
+    private int _nestedUseCount;
     private volatile bool _closed;
 
     public LogConfigurationGeneration(LogMessageProcessor processor, LogWriter[] writers)
@@ -36,27 +36,44 @@ internal sealed class LogConfigurationGeneration
     /// <summary>
     /// Starts to use this generation.
     /// </summary>
-    /// <param name="stripe">The value to pass to <see cref="Exit"/>.</param>
+    /// <param name="thread">The state of the current thread.</param>
+    /// <param name="isNested">The value to pass to <see cref="Exit"/>.</param>
     /// <returns><see langword="false"/> if the generation is closed: a newer one, or none, is published.</returns>
-    public bool TryEnter(out int stripe)
+    public bool TryEnter(LogThreadState thread, out bool isNested)
     {
-        stripe = Environment.CurrentManagedThreadId & StripeMask;
+        // A writer that logs already uses a generation, possibly another one
+        isNested = thread.GenerationId != 0;
+        if (isNested)
+        {
+            Interlocked.Increment(ref _nestedUseCount);
+        }
+        else
+        {
+            thread.GenerationId = _id;
+        }
 
-        // The full fence of Interlocked orders the increment before the read of _closed, and Close() does the reverse:
-        // either this call sees the generation closed, or IsQuiescent sees this call.
-        Interlocked.Increment(ref _stripes[stripe].Count);
+        // The process-wide barrier of Close() orders the write above before this read without a fence here: either this call
+        // sees the generation closed, or IsQuiescent sees this call. The same applies to Exit().
         if (!_closed)
         {
             return true;
         }
 
-        Exit(stripe);
+        Exit(thread, isNested);
         return false;
     }
 
-    public void Exit(int stripe)
+    public void Exit(LogThreadState thread, bool isNested)
     {
-        Interlocked.Decrement(ref _stripes[stripe].Count);
+        if (isNested)
+        {
+            Interlocked.Decrement(ref _nestedUseCount);
+        }
+        else
+        {
+            thread.GenerationId = 0;
+        }
+
         if (_closed)
         {
             _processor.ServiceRetirements();
@@ -66,33 +83,13 @@ internal sealed class LogConfigurationGeneration
     public void Close()
     {
         _closed = true;
-        Interlocked.MemoryBarrier();
+        Interlocked.MemoryBarrierProcessWide();
     }
 
     /// <summary>
     /// Gets a value indicating whether no log call uses this closed generation anymore.
     /// </summary>
-    public bool IsQuiescent
-    {
-        get
-        {
-            foreach (ref var stripe in _stripes.AsSpan())
-            {
-                if (Volatile.Read(ref stripe.Count) != 0)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-    }
-
-    [StructLayout(LayoutKind.Sequential, Size = 128)]
-    private struct Stripe
-    {
-        public int Count;
-    }
+    public bool IsQuiescent => Volatile.Read(ref _nestedUseCount) == 0 && !LogThreadState.IsGenerationInUse(_id);
 }
 
 /// <summary>

@@ -64,8 +64,9 @@ internal sealed class LogMessageQueueWorker
     private volatile LogWriter[] _writers = [];
     private volatile LogWriter[] _dropNoticeWriters = [];
     private volatile bool _abandoned;
-    private long _droppedCount;
-    private long _droppedCountToNotify;
+    private readonly StripedCounter _silentDropCount = new();
+    private readonly StripedCounter _notifiedDropCount = new();
+    private volatile bool _hasDropToNotify;
     private long _lostCount;
 
     // State of the background thread
@@ -74,6 +75,8 @@ internal sealed class LogMessageQueueWorker
     private int _batchCount;
     private long _batchStart;
     private long _lastDropNotice = long.MinValue / 2;
+    private long _dropCountInNotices;
+    private LogThreadState _threadState = null!;
 
     public LogMessageQueueWorker(LogMessageQueueOptions options, LogErrorReporter errors)
     {
@@ -96,7 +99,7 @@ internal sealed class LogMessageQueueWorker
 
     public int Capacity => _queue.Capacity;
 
-    public long DroppedCount => Interlocked.Read(ref _droppedCount);
+    public long DroppedCount => _silentDropCount.Sum() + _notifiedDropCount.Sum();
 
     public void Start() => _thread.Start();
 
@@ -112,11 +115,11 @@ internal sealed class LogMessageQueueWorker
     /// <summary>
     /// Gets a message to fill, or counts a dropped message when the queue is full.
     /// </summary>
-    public bool TryRent(LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
+    public bool TryRent(LogThreadState thread, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
     {
         // Checked before formatting to make a drop cheap. A blocking caller waits only once the message is ready.
-        if (LogDispatchContext.Depth >= LogDispatchContext.MaxNestingDepth ||
-            (!IsBlocking(overflowMode, LogDispatchContext.Depth) && !_queue.HasRoom(GetLimit(level))))
+        if (thread.Depth >= LogThreadState.MaxNestingDepth ||
+            (!IsBlocking(overflowMode, thread.Depth) && !_queue.HasRoom(GetLimit(level))))
         {
             CountDrop(overflowMode);
             message = null;
@@ -247,14 +250,23 @@ internal sealed class LogMessageQueueWorker
 
     private void CountDrop(LoggerOverflowMode overflowMode)
     {
-        Interlocked.Increment(ref _droppedCount);
         if (_abandoned)
         {
+            _silentDropCount.Increment();
             Interlocked.Increment(ref _lostCount);
         }
-        else if (overflowMode != LoggerOverflowMode.Drop)
+        else if (overflowMode == LoggerOverflowMode.Drop)
         {
-            Interlocked.Increment(ref _droppedCountToNotify);
+            _silentDropCount.Increment();
+        }
+        else
+        {
+            // Incremented before the flag is read, and read by WriteDropNotice() after the flag is cleared
+            _notifiedDropCount.Increment();
+            if (!_hasDropToNotify)
+            {
+                _hasDropToNotify = true;
+            }
         }
     }
 
@@ -306,6 +318,7 @@ internal sealed class LogMessageQueueWorker
 
     private void Run()
     {
+        _threadState = LogThreadState.Current;
         var spinWait = new SpinWait();
         while (true)
         {
@@ -368,7 +381,7 @@ internal sealed class LogMessageQueueWorker
             }
 
             _batchCount++;
-            LogMessageDispatcher.Dispatch(message, message.Writers, _errors);
+            LogMessageDispatcher.Dispatch(_threadState, message, message.Writers, _errors);
             if (message.Level >= _options.FlushLevel)
             {
                 CompleteBatch();
@@ -408,7 +421,7 @@ internal sealed class LogMessageQueueWorker
             CompleteBatch();
         }
 
-        if (Volatile.Read(ref _droppedCountToNotify) != 0 && Environment.TickCount64 - _lastDropNotice >= DropNoticeIntervalInMilliseconds)
+        if (_hasDropToNotify && Environment.TickCount64 - _lastDropNotice >= DropNoticeIntervalInMilliseconds)
         {
             WriteDropNotice();
             CompleteBatch();
@@ -428,16 +441,26 @@ internal sealed class LogMessageQueueWorker
 
     private void WriteDropNotice()
     {
-        var count = Interlocked.Exchange(ref _droppedCountToNotify, 0);
+        if (!_hasDropToNotify)
+        {
+            return;
+        }
+
+        _hasDropToNotify = false;
+        Interlocked.MemoryBarrier();
+        var totalCount = _notifiedDropCount.Sum();
+        var count = totalCount - _dropCountInNotices;
         if (count == 0)
         {
             return;
         }
 
+        _dropCountInNotices = totalCount;
+
         _lastDropNotice = Environment.TickCount64;
         var message = _pool.Rent();
         message.InitializeDropNotice(count, _options.TimeProvider);
-        LogMessageDispatcher.Dispatch(message, _dropNoticeWriters, _errors);
+        LogMessageDispatcher.Dispatch(_threadState, message, _dropNoticeWriters, _errors);
         _pool.Return(message);
         _batchCount++;
     }
@@ -542,7 +565,7 @@ internal sealed class LogMessageQueueWorker
             timeout = _batchStart + _flushInterval - now;
         }
 
-        if (Volatile.Read(ref _droppedCountToNotify) != 0)
+        if (_hasDropToNotify)
         {
             timeout = Math.Min(timeout, _lastDropNotice + DropNoticeIntervalInMilliseconds - now);
         }

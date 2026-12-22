@@ -83,9 +83,10 @@ public sealed partial class Logger
     /// </summary>
     internal void Submit(LogMessageInternal message)
     {
+        var thread = message.LoggingThread;
         while (State is { } state)
         {
-            if (state.Generation.TryEnter(out var stripe))
+            if (state.Generation.TryEnter(thread, out var isNested))
             {
                 try
                 {
@@ -93,7 +94,7 @@ public sealed partial class Logger
                 }
                 finally
                 {
-                    state.Generation.Exit(stripe);
+                    state.Generation.Exit(thread, isNested);
                 }
 
                 return;
@@ -103,6 +104,6 @@ public sealed partial class Logger
         }
 
         // Logging was shut down while the message was being built
-        LogMessageInternalThreadCache.Return(message);
+        thread.ReturnMessage(message);
     }
 }

@@ -19,12 +19,13 @@ internal sealed class LogErrorReporter(Func<Action<LogError>?> getHandler)
         writer?.IncrementErrorCount();
 
         // A handler that logs to the failing writer must not call itself
-        if (LogDispatchContext.IsInErrorHandler)
+        var thread = LogThreadState.Current;
+        if (thread.IsInErrorHandler)
         {
             return;
         }
 
-        LogDispatchContext.IsInErrorHandler = true;
+        thread.IsInErrorHandler = true;
         try
         {
             getHandler()?.Invoke(new LogError(writer, kind, exception));
@@ -35,7 +36,7 @@ internal sealed class LogErrorReporter(Func<Action<LogError>?> getHandler)
         }
         finally
         {
-            LogDispatchContext.IsInErrorHandler = false;
+            thread.IsInErrorHandler = false;
         }
     }
 }

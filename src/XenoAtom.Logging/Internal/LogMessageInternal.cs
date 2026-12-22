@@ -28,6 +28,11 @@ internal sealed class LogMessageInternal
     /// </summary>
     internal int NestingDepth;
 
+    /// <summary>
+    /// The state of the thread that logs this message, only valid until the message is submitted.
+    /// </summary>
+    internal LogThreadState LoggingThread = null!;
+
     public Logger Logger { get; private set; } = null!;
     public LogLevel Level { get; private set; }
     public DateTimeOffset Timestamp { get; private set; }
@@ -46,6 +51,7 @@ internal sealed class LogMessageInternal
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Initialize(
+        LogThreadState thread,
         Logger logger,
         LogLevel level,
         TimeProvider timeProvider,
@@ -58,12 +64,13 @@ internal sealed class LogMessageInternal
         IFormatProvider formatProvider,
         int initialTextCapacity)
     {
-        NestingDepth = LogDispatchContext.Depth;
+        LoggingThread = thread;
+        NestingDepth = thread.Depth;
         Logger = logger;
         Level = level;
         Timestamp = timeProvider.GetUtcNow();
         SequenceId = sequenceId;
-        Thread = Thread.CurrentThread;
+        Thread = thread.Thread;
         Scope = scope;
         EventId = eventId;
         Properties = properties;
@@ -81,6 +88,7 @@ internal sealed class LogMessageInternal
     {
         using var properties = new LogProperties { ("DroppedMessages", droppedCount) };
         Initialize(
+            LogThreadState.Current,
             LogManager.InternalLogger,
             LogLevel.Warn,
             timeProvider,
@@ -109,6 +117,7 @@ internal sealed class LogMessageInternal
         Timestamp = default;
         EventId = LogEventId.Empty;
         Thread = null!;
+        LoggingThread = null!;
         Attachment = null;
         IsMarkup = false;
         FormatProvider = CultureInfo.InvariantCulture;

@@ -36,8 +36,8 @@ internal sealed class LogMessageAsyncProcessor : LogMessageProcessor
 
     public void Start() => _worker.Start();
 
-    public override bool TryRent(LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
-        => _worker.TryRent(level, overflowMode, out message);
+    public override bool TryRent(LogThreadState thread, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
+        => _worker.TryRent(thread, level, overflowMode, out message);
 
     public override void Log(LogMessageInternal message, LogWriter[] writers, LoggerOverflowMode overflowMode)
     {
@@ -59,5 +59,5 @@ internal sealed class LogMessageAsyncProcessor : LogMessageProcessor
 
     public override LogShutdownResult Shutdown(LogRetirement retirement, TimeSpan timeout)
         // A writer that shuts logging down cannot wait for itself: the background thread finishes on its own
-        => LogDispatchContext.Depth > 0 ? new LogShutdownResult(false, 0) : _worker.Shutdown(retirement, timeout);
+        => LogThreadState.Current.Depth > 0 ? new LogShutdownResult(false, 0) : _worker.Shutdown(retirement, timeout);
 }

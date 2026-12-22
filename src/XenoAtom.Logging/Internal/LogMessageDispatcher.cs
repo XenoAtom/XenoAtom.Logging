@@ -13,11 +13,11 @@ internal static class LogMessageDispatcher
     /// Gives a message to all writers.
     /// </summary>
     /// <returns>The first exception thrown by a writer, already reported, or <see langword="null"/>.</returns>
-    public static Exception? Dispatch(LogMessageInternal message, LogWriter[] writers, LogErrorReporter errors)
+    public static Exception? Dispatch(LogThreadState thread, LogMessageInternal message, LogWriter[] writers, LogErrorReporter errors)
     {
         Exception? firstException = null;
-        var previousDepth = LogDispatchContext.Depth;
-        LogDispatchContext.Depth = message.NestingDepth + 1;
+        var previousDepth = thread.Depth;
+        thread.Depth = message.NestingDepth + 1;
         try
         {
             var logMessage = new LogMessage(message);
@@ -36,7 +36,7 @@ internal static class LogMessageDispatcher
         }
         finally
         {
-            LogDispatchContext.Depth = previousDepth;
+            thread.Depth = previousDepth;
         }
 
         return firstException;
@@ -99,8 +99,9 @@ internal static class LogMessageDispatcher
 
     private static bool RunWriterAction(LogWriter writer, LogErrorKind kind, LogErrorReporter errors, Func<LogWriter, long, bool> action, long state)
     {
-        var previousDepth = LogDispatchContext.Depth;
-        LogDispatchContext.Depth = previousDepth + 1;
+        var thread = LogThreadState.Current;
+        var previousDepth = thread.Depth;
+        thread.Depth = previousDepth + 1;
         try
         {
             return action(writer, state);
@@ -112,7 +113,7 @@ internal static class LogMessageDispatcher
         }
         finally
         {
-            LogDispatchContext.Depth = previousDepth;
+            thread.Depth = previousDepth;
         }
     }
 }

@@ -23,28 +23,29 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
 
     public override long DroppedCount => Interlocked.Read(ref _droppedCount);
 
-    public override bool TryRent(LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
+    public override bool TryRent(LogThreadState thread, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
     {
-        if (LogDispatchContext.Depth >= LogDispatchContext.MaxNestingDepth)
+        if (thread.Depth >= LogThreadState.MaxNestingDepth)
         {
             Interlocked.Increment(ref _droppedCount);
             message = null;
             return false;
         }
 
-        message = LogMessageInternalThreadCache.Rent();
+        message = thread.RentMessage();
         return true;
     }
 
     public override void Log(LogMessageInternal message, LogWriter[] writers, LoggerOverflowMode overflowMode)
     {
-        var exception = LogMessageDispatcher.Dispatch(message, writers, Errors);
+        var thread = message.LoggingThread;
+        var exception = LogMessageDispatcher.Dispatch(thread, message, writers, Errors);
         if (message.Level >= FlushLevel)
         {
             LogMessageDispatcher.CompleteBatch(writers, Errors);
         }
 
-        LogMessageInternalThreadCache.Return(message);
+        thread.ReturnMessage(message);
 
         if (exception is not null && _throwOnWriterError)
         {
@@ -54,10 +55,11 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
 
     public override bool Flush(TimeSpan timeout)
     {
+        var thread = LogThreadState.Current;
         while (true)
         {
             var generation = Generation;
-            if (generation.TryEnter(out var stripe))
+            if (generation.TryEnter(thread, out var isNested))
             {
                 try
                 {
@@ -65,7 +67,7 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
                 }
                 finally
                 {
-                    generation.Exit(stripe);
+                    generation.Exit(thread, isNested);
                 }
             }
 
@@ -118,7 +120,7 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
         ServiceRetirements();
 
         // When a writer shuts logging down, the writers are closed once its log call ends
-        if (LogDispatchContext.Depth > 0)
+        if (LogThreadState.Current.Depth > 0)
         {
             return new LogShutdownResult(retirement.Wait(TimeSpan.Zero), 0);
         }

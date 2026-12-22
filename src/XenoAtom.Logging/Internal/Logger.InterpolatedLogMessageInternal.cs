@@ -34,9 +34,11 @@ public sealed partial class Logger
                 // A dropped message also takes a sequence id, which makes it visible as a gap
                 var processor = state.Processor;
                 var sequenceId = processor.NextSequenceId();
-                if (processor.TryRent(level, state.OverflowMode, out var message))
+                var thread = LogThreadState.Current;
+                if (processor.TryRent(thread, level, state.OverflowMode, out var message))
                 {
                     message.Initialize(
+                        thread,
                         logger,
                         level,
                         processor.TimeProvider,

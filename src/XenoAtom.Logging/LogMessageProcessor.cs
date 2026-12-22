@@ -44,7 +44,7 @@ internal abstract class LogMessageProcessor
     /// <summary>
     /// Gets a message to fill, or counts a dropped message.
     /// </summary>
-    public abstract bool TryRent(LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message);
+    public abstract bool TryRent(LogThreadState thread, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message);
 
     /// <summary>
     /// Processes a message. The caller has entered the current generation and must not use the message afterwards.

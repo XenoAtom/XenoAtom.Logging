@@ -190,7 +190,7 @@ public sealed class LogManager
     private static bool FlushCore(TimeSpan? timeout)
     {
         // A writer that is in use by this thread cannot wait for itself
-        if (LogDispatchContext.Depth > 0)
+        if (LogThreadState.Current.Depth > 0)
         {
             return false;
         }
@@ -295,7 +295,7 @@ public sealed class LogManager
         _processor.ServiceRetirements();
 
         // A writer that changes the configuration cannot wait for the end of its own log call
-        if (retirement.Writers.Length > 0 && LogDispatchContext.Depth == 0 && !retirement.Wait(_processor.ShutdownTimeout))
+        if (retirement.Writers.Length > 0 && LogThreadState.Current.Depth == 0 && !retirement.Wait(_processor.ShutdownTimeout))
         {
             _processor.Errors.Report(null, LogErrorKind.Shutdown, new TimeoutException(
                 $"The removed writers were still in use after the shutdown timeout ({_processor.ShutdownTimeout.TotalMilliseconds:0} ms). They will be closed later."));
