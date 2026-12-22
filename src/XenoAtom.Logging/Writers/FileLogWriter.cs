@@ -22,7 +22,9 @@ public class FileLogWriter : LogWriter
 {
     private const int FailedRollRetryDelayInMilliseconds = 1000;
 
-    private readonly object _syncObject = new();
+    // Not an object: the compiler can then use one local for both the flag of the lock and an exception filter around it, which
+    // clears the flag before the lock is released
+    private readonly Lock _syncObject = new();
     private readonly string _filePath;
     private readonly string _directoryPath;
     private readonly string _archiveFileNamePrefix;

@@ -584,6 +584,29 @@ public class FileLogWriterTests
     }
 
     [TestMethod]
+    public void FileLogWriter_UnexpectedException_DoesNotKeepLock()
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        var writer = new ThrowingFlushFileLogWriter(new FileLogWriterOptions(filePath) { AutoFlush = true });
+        var config = CreateConfig(writer);
+        config.ThrowOnWriterError = true;
+        LogManager.Initialize(config);
+        var logger = LogManager.GetLogger("Tests.File.UnexpectedException");
+
+        writer.IsFailing = true;
+        Assert.Throws<InvalidOperationException>(() => logger.Info("first"));
+        writer.IsFailing = false;
+
+        // The lock is reentrant: only another thread can tell whether it was released
+        var thread = new Thread(writer.Flush) { IsBackground = true };
+        thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(5)), "The writer is still locked");
+
+        LogManager.Shutdown();
+        File.Delete(filePath);
+    }
+
+    [TestMethod]
     public void FileLogWriter_FlushToDisk_UsesDurableFlushMode()
     {
         var filePath = Path.Combine(_tempDirectory, "app.log");
@@ -686,6 +709,21 @@ public class FileLogWriterTests
         public void SetUtcNow(DateTimeOffset utcNow)
         {
             _utcNow = utcNow;
+        }
+    }
+
+    private sealed class ThrowingFlushFileLogWriter(FileLogWriterOptions options) : FileLogWriter(options)
+    {
+        public volatile bool IsFailing;
+
+        protected override void FlushStream(FileStream stream, bool flushToDisk)
+        {
+            if (IsFailing)
+            {
+                throw new InvalidOperationException("Unexpected");
+            }
+
+            base.FlushStream(stream, flushToDisk);
         }
     }
 
