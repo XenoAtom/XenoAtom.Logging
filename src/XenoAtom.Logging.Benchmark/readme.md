@@ -12,6 +12,7 @@ Benchmark set includes:
 
 - `LoggingSyncBenchmarks` (disabled + enabled sync-like scenarios)
 - `LoggingAsyncBenchmarks` (enabled scenarios for libraries with native async pipelines)
+- `LoggingCoreSyncBenchmarks` and `LoggingCoreThroughputBenchmarks` (`XenoAtom.Logging` alone, to compare its versions)
 
 Each class uses an explicit BenchmarkDotNet `SimpleJob` profile for stable runs.
 
@@ -26,6 +27,7 @@ Run with preset suites:
 ```sh
 dotnet run --project src/XenoAtom.Logging.Benchmark/XenoAtom.Logging.Benchmark.csproj -c Release -- --suite comparison
 dotnet run --project src/XenoAtom.Logging.Benchmark/XenoAtom.Logging.Benchmark.csproj -c Release -- --suite async
+dotnet run --project src/XenoAtom.Logging.Benchmark/XenoAtom.Logging.Benchmark.csproj -c Release -- --suite core
 ```
 
 List available suites and aliases:

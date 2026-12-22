@@ -15,6 +15,7 @@ public static class Program
     private static readonly IReadOnlyDictionary<string, string[]> NamedSuites = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
         ["comparison"] = ["Disabled", "EnabledSimpleNonInterpolated", "EnabledSimpleInterpolated", "EnabledStructured", "EnabledGeneratedSimple", "EnabledException", "EnabledGeneratedException"],
+        ["core"] = ["CoreSync", "CoreThroughput"],
         ["async"] = ["AsyncEnabledStructured", "AsyncEnabledException"],
     };
 

@@ -91,6 +91,7 @@ AMD Ryzen 9 7950X 4.50GHz, 1 CPU, 32 logical and 16 physical cores
 - Benchmark classes:
   - `src/XenoAtom.Logging.Benchmark/LoggingSyncBenchmarks.cs`
   - `src/XenoAtom.Logging.Benchmark/LoggingAsyncBenchmarks.cs`
+  - `src/XenoAtom.Logging.Benchmark/LoggingCoreBenchmarks.cs` (`XenoAtom.Logging` only)
 
 ## Run
 
@@ -144,13 +145,16 @@ Benchmarks are grouped by category:
 - `EnabledGeneratedException`
 - `AsyncEnabledStructured`
 - `AsyncEnabledException`
+- `CoreSync`: log calls of `XenoAtom.Logging` alone, with properties, in a scope and with several writers
+- `CoreThroughput`: 1 and 8 threads that log at the same time, in synchronous mode, in asynchronous mode until the writer received everything, and with a full queue that drops messages
 
 Preset suite names:
 
 - `comparison` (aliases: `sync`)
 - `async`
+- `core`: use it to compare two versions of `XenoAtom.Logging`
 
-Each category measures the same logical logging operation for each participating library.
+Each category that compares libraries measures the same logical logging operation for each participating library.
 
 Benchmark classes use explicit `SimpleJob` settings to keep runs stable and avoid unbounded auto-scaling per iteration.
 
