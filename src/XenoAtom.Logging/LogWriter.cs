@@ -14,7 +14,8 @@ namespace XenoAtom.Logging;
 /// </para>
 /// <para>
 /// In synchronous mode, <see cref="Log"/> and <see cref="Flush()"/> can be called concurrently. In asynchronous mode, a
-/// single thread makes all calls. A writer that throws does not affect the other writers.
+/// single thread makes all calls. In both modes, a background thread flushes and disposes the writers that are removed, once
+/// no log call uses them. A writer that throws does not affect the other writers.
 /// </para>
 /// <para>
 /// Configure filters before initialization and avoid mutating filter collections while logging is active.
@@ -201,12 +202,20 @@ public abstract class LogWriter : IDisposable
             return false;
         }
 
-        if (!_needsFlush)
+        try
         {
-            _needsFlush = true;
+            Log(logMessage);
+        }
+        finally
+        {
+            // A concurrent flush may finish while Log is still writing. Publish the need to flush after the write,
+            // including when it threw after buffering only part of the message.
+            if (!_needsFlush)
+            {
+                _needsFlush = true;
+            }
         }
 
-        Log(logMessage);
         return true;
     }
 

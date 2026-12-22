@@ -2,6 +2,7 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
 namespace XenoAtom.Logging;
@@ -13,10 +14,11 @@ internal abstract class LogMessageProcessor
 {
     private PaddedLong _sequenceId;
     private volatile LogConfigurationGeneration _generation;
+    private readonly TimeProvider? _customTimeProvider;
 
     private protected LogMessageProcessor(LogManagerConfig config)
     {
-        TimeProvider = config.TimeProvider;
+        _customTimeProvider = config.TimeProvider == TimeProvider.System ? null : config.TimeProvider;
         IncludesMonotonicTime = config.IncludeMonotonicTime;
         CapturesValues = config.CaptureInterpolatedValues;
         FlushLevel = config.FlushLevel;
@@ -24,8 +26,6 @@ internal abstract class LogMessageProcessor
         Errors = new LogErrorReporter(() => config.ErrorHandler);
         _generation = new LogConfigurationGeneration(this, []);
     }
-
-    public TimeProvider TimeProvider { get; }
 
     public bool IncludesMonotonicTime { get; }
 
@@ -44,6 +44,38 @@ internal abstract class LogMessageProcessor
     /// Gets the number of messages that did not reach the writers.
     /// </summary>
     public abstract long DroppedCount { get; }
+
+    public DateTimeOffset GetUtcNow() => _customTimeProvider is null ? DateTimeOffset.UtcNow : GetCustomUtcNow(_customTimeProvider);
+
+    public TimeSpan GetMonotonicTime()
+        => _customTimeProvider is null ? Stopwatch.GetElapsedTime(0) : GetCustomMonotonicTime(_customTimeProvider);
+
+    // A log call must not throw because of the clock of the application
+    private DateTimeOffset GetCustomUtcNow(TimeProvider timeProvider)
+    {
+        try
+        {
+            return timeProvider.GetUtcNow();
+        }
+        catch (Exception exception)
+        {
+            Errors.Report(null, LogErrorKind.Internal, exception);
+            return DateTimeOffset.UtcNow;
+        }
+    }
+
+    private TimeSpan GetCustomMonotonicTime(TimeProvider timeProvider)
+    {
+        try
+        {
+            return timeProvider.GetElapsedTime(0);
+        }
+        catch (Exception exception)
+        {
+            Errors.Report(null, LogErrorKind.Internal, exception);
+            return Stopwatch.GetElapsedTime(0);
+        }
+    }
 
     public long NextSequenceId() => Interlocked.Increment(ref _sequenceId.Value);
 

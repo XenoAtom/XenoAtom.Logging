@@ -3,6 +3,7 @@
 // See license.txt file in the project root for full license information.
 
 using System.Collections.Concurrent;
+using XenoAtom.Logging.Writers;
 using System.Diagnostics;
 
 namespace XenoAtom.Logging.Tests;
@@ -28,6 +29,20 @@ public class LogManagerLifecycleTests
         Assert.IsFalse(logger.IsEnabled(LogLevel.Fatal));
         logger.Info("ignored");
         logger.Fatal($"ignored {1}");
+    }
+
+    [TestMethod]
+    public void SynchronousLog_AfterWarmup_DoesNotAllocatePerMessage()
+    {
+        LogManager.Initialize(CreateConfig(new TestWriter { KeepsMessages = false }));
+        var logger = LogManager.GetLogger("Tests.Lifecycle.Allocations");
+        for (var i = 0; i < 1000; i++) logger.Info($"value {i}");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10_000; i++) logger.Info($"value {i}");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreEqual(0, allocated, "The steady-state synchronous path must not allocate per message.");
     }
 
     [TestMethod]
@@ -85,6 +100,30 @@ public class LogManagerLifecycleTests
             Assert.IsTrue(loggers.All(x => x.IsEnabled(LogLevel.Info)), "A logger missed the configuration.");
             LogManager.Shutdown();
         }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void GetLogger_BeforeApplyChanges_UsesPublishedConfiguration(bool isAsync)
+    {
+        var original = new TestWriter();
+        var replacement = new TestWriter();
+        var config = CreateConfig(original);
+        Start(config, isAsync);
+
+        config.RootLogger.Writers.Clear();
+        config.RootLogger.Writers.Add(replacement);
+        config.Loggers.Add("Tests.Lifecycle.Unpublished", LogLevel.None);
+        var logger = LogManager.GetLogger($"Tests.Lifecycle.Unpublished.{Guid.NewGuid():N}");
+        logger.Info("before apply");
+        Assert.IsTrue(LogManager.Flush(TestTimeout));
+        CollectionAssert.AreEqual(new[] { "before apply" }, original.Messages.ToArray());
+        Assert.AreEqual(0, replacement.Count);
+
+        config.ApplyChanges();
+        Assert.IsFalse(logger.IsEnabled(LogLevel.Info));
+        Assert.AreEqual(1, original.DisposeCount);
     }
 
     [TestMethod]
@@ -238,6 +277,37 @@ public class LogManagerLifecycleTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
+    public void Flush_WithPendingRetirement_WaitsForRemovedWriter(bool isAsync)
+    {
+        var writer = new TestWriter();
+        var config = CreateConfig(writer);
+        config.ShutdownTimeout = TimeSpan.FromMilliseconds(50);
+        Start(config, isAsync);
+        var logger = LogManager.GetLogger("Tests.Lifecycle.FlushRetired");
+        logger.Info("before removal");
+        var generation = logger.State!.Generation;
+        var thread = LogThreadState.Current;
+        Assert.IsTrue(generation.TryEnter(thread, out var nested));
+        try
+        {
+            config.RootLogger.Writers.Clear();
+            config.ApplyChanges();
+            Assert.AreEqual(0, writer.DisposeCount);
+            Assert.IsFalse(LogManager.Flush(TimeSpan.FromMilliseconds(50)),
+                "Flush must not succeed while an earlier generation still owns unflushed writers.");
+        }
+        finally
+        {
+            generation.Exit(thread, nested);
+        }
+
+        Assert.IsTrue(LogManager.Flush(TestTimeout));
+        Assert.AreEqual(1, writer.DisposeCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void Flush_FromAWriter_ReturnsFalse(bool isAsync)
     {
         bool? result = null;
@@ -305,6 +375,46 @@ public class LogManagerLifecycleTests
     }
 
     [TestMethod]
+    public void FlushLevel_ConcurrentWrites_FlushesTheLastCompletedWrite()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var calls = 0;
+        var written = 0;
+        var flushed = new ConcurrentQueue<int>();
+        var writer = new TestWriter
+        {
+            OnLog = () =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    entered.Set();
+                    if (!release.Wait(TestTimeout)) throw new TimeoutException();
+                }
+
+                Interlocked.Increment(ref written);
+            },
+            OnFlush = () => flushed.Enqueue(Volatile.Read(ref written))
+        };
+        LogManager.Initialize(CreateConfig(writer));
+        var logger = LogManager.GetLogger("Tests.Lifecycle.ConcurrentFatal");
+        var first = Task.Run(() => logger.Fatal("first"));
+        try
+        {
+            Assert.IsTrue(entered.Wait(TestTimeout));
+            logger.Fatal("second");
+        }
+        finally
+        {
+            release.Set();
+            Assert.IsTrue(first.Wait(TestTimeout));
+        }
+
+        Assert.AreEqual(0, writer.ErrorCount);
+        CollectionAssert.AreEqual(new[] { 1, 2 }, flushed.ToArray());
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void FailingWriter_DoesNotAffectOtherWritersNorTheCaller(bool isAsync)
@@ -356,8 +466,10 @@ public class LogManagerLifecycleTests
         };
         Start(config, isAsync);
         LogManager.GetLogger("Tests.Lifecycle.HandlerLogs").Info("message");
+        Assert.IsTrue(LogManager.Flush(TestTimeout));
+        Assert.IsTrue(LogManager.Flush(TestTimeout));
         Assert.IsTrue(LogManager.Shutdown(TestTimeout).IsComplete);
-        Assert.IsTrue(calls is 1 or 2, $"Unexpected calls: {calls}");
+        Assert.AreEqual(1, calls, "A message from the error handler must not invoke that handler again.");
     }
 
     [TestMethod]
@@ -381,6 +493,98 @@ public class LogManagerLifecycleTests
 
         Assert.AreEqual(100, writer.Messages.Count(static x => x.StartsWith("outer", StringComparison.Ordinal)));
         Assert.IsTrue(LogManager.GetDiagnostics().DroppedMessages > 0);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void TimeProvider_ThatThrows_DoesNotAffectLogCalls(bool isAsync)
+    {
+        var writer = new TestWriter();
+        var errors = new ConcurrentQueue<LogError>();
+        var config = CreateConfig(writer);
+        config.TimeProvider = new ThrowingTimeProvider();
+        config.IncludeMonotonicTime = true;
+        config.ErrorHandler = errors.Enqueue;
+        Start(config, isAsync);
+        var logger = LogManager.GetLogger("Tests.Lifecycle.Clock");
+        logger.Info("first");
+        logger.Info($"second {2}");
+
+        Assert.IsTrue(LogManager.Shutdown(TestTimeout).IsComplete);
+        CollectionAssert.AreEqual(new[] { "first", "second 2" }, writer.Messages.ToArray());
+        Assert.AreEqual(4, errors.Count);
+        Assert.IsTrue(errors.All(static error => error is { Kind: LogErrorKind.Internal, Exception: NotSupportedException }));
+    }
+
+    [TestMethod]
+    public void DropNotice_WithWriterThatLogs_DoesNotFeedItself()
+    {
+        var logger = LogManager.GetLogger("Tests.Lifecycle.NoticeRecursion");
+        var writer = new TestWriter { OnLog = () => logger.Info("nested") };
+        LogManager.InitializeForAsync(CreateConfig(writer));
+        logger.Info("outer");
+
+        // Flush also emits pending drop notices. Repeating it must not create more work.
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.IsTrue(LogManager.Flush(TestTimeout));
+        }
+
+        Assert.AreEqual(1, writer.Messages.Count(static x => x.Contains("log messages were dropped", StringComparison.Ordinal)));
+        Assert.AreEqual(0, writer.ErrorCount);
+    }
+
+    [TestMethod]
+    public void AsyncBatchCallback_ThatLogs_DoesNotFeedItself()
+    {
+        var logger = LogManager.GetLogger("Tests.Lifecycle.BatchRecursion");
+        var batches = 0;
+        var writer = new TestWriter
+        {
+            OnFlush = () =>
+            {
+                var next = Volatile.Read(ref batches) + 1;
+                if (next < 32) logger.Info("from batch");
+                Volatile.Write(ref batches, next);
+            }
+        };
+        var config = CreateConfig(writer);
+        config.AsyncBatchSize = 1;
+        LogManager.InitializeForAsync(config);
+        logger.Info("outer");
+        WaitUntil(() => Volatile.Read(ref batches) >= 2);
+        Assert.IsTrue(LogManager.Shutdown(TestTimeout).IsComplete);
+
+        Assert.AreEqual(2, writer.Messages.Count(static message => !message.Contains("log messages were dropped", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void AsyncBatchFailure_FromErrorHandlerMessage_DoesNotCallHandlerAgain()
+    {
+        var logger = LogManager.GetLogger("Tests.Lifecycle.BatchErrorRecursion");
+        var batches = 0;
+        var calls = 0;
+        var writer = new TestWriter
+        {
+            OnFlush = () =>
+            {
+                if (Interlocked.Increment(ref batches) <= 2) throw new IOException("batch failed");
+            }
+        };
+        var config = CreateConfig(writer);
+        config.AsyncBatchSize = 1;
+        config.ErrorHandler = _ =>
+        {
+            Interlocked.Increment(ref calls);
+            logger.Info("from handler");
+        };
+        LogManager.InitializeForAsync(config);
+        logger.Info("outer");
+        WaitUntil(() => Volatile.Read(ref batches) >= 2);
+        Assert.IsTrue(LogManager.Shutdown(TestTimeout).IsComplete);
+
+        Assert.AreEqual(1, calls, "The batch failure of the handler's own message must not invoke it again.");
     }
 
     [TestMethod]
@@ -425,6 +629,53 @@ public class LogManagerLifecycleTests
     }
 
     [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public void Shutdown_WhenCleanupFails_DoesNotReportSuccess(bool isAsync, bool failDispose)
+    {
+        static void Fail() => throw new IOException("cleanup failed");
+        var failing = new TestWriter
+        {
+            OnFlush = failDispose ? null : Fail,
+            OnDispose = failDispose ? Fail : null
+        };
+        var healthy = new TestWriter();
+        Start(CreateConfig(failing, healthy), isAsync);
+
+        var result = LogManager.Shutdown(TestTimeout);
+
+        Assert.IsFalse(result.IsComplete, "A failed flush or disposal must not be reported as a successful shutdown.");
+        Assert.AreEqual(1, failing.ErrorCount);
+        Assert.AreEqual(1, healthy.DisposeCount);
+    }
+
+    [TestMethod]
+    public void SynchronousRetirement_UsesDedicatedBackgroundThread()
+    {
+        Thread? cleanupThread = null;
+        var isBackground = false;
+        var isThreadPoolThread = true;
+        var writer = new TestWriter
+        {
+            OnDispose = () =>
+            {
+                cleanupThread = Thread.CurrentThread;
+                isBackground = cleanupThread.IsBackground;
+                isThreadPoolThread = cleanupThread.IsThreadPoolThread;
+            }
+        };
+        LogManager.Initialize(CreateConfig(writer));
+
+        Assert.IsTrue(LogManager.Shutdown(TestTimeout).IsComplete);
+        Assert.IsNotNull(cleanupThread);
+        Assert.IsTrue(isBackground);
+        Assert.IsFalse(isThreadPoolThread, "Retirement must not depend on thread-pool availability.");
+        Assert.AreNotSame(Thread.CurrentThread, cleanupThread);
+    }
+
+    [TestMethod]
     public void Shutdown_AfterTimeout_ReportsLostMessagesAndClosesWriters()
     {
         var errors = new ConcurrentQueue<LogError>();
@@ -442,6 +693,20 @@ public class LogManagerLifecycleTests
         Assert.AreEqual(1, writer.DisposeCount);
         Assert.AreEqual(0, writer.CallsAfterDispose);
         Assert.IsTrue(errors.Any(static x => x.Kind == LogErrorKind.Shutdown));
+    }
+
+    [TestMethod]
+    public void AsyncLogWriter_DisposedAfterTimeout_CountsDiscardedMessages()
+    {
+        var writer = new TestWriter { OnLog = static () => Thread.Sleep(20) };
+        var asyncWriter = new AsyncLogWriter(writer, new AsyncLogWriterOptions { ShutdownTimeout = TimeSpan.FromMilliseconds(100) });
+        LogManager.Initialize(CreateConfig(asyncWriter));
+        var logger = LogManager.GetLogger("Tests.Lifecycle.Discarded");
+        for (var i = 0; i < 1000; i++) logger.Info("message");
+
+        LogManager.Shutdown(TestTimeout);
+        Assert.IsTrue(writer.Count < 1000);
+        Assert.AreEqual(1000, asyncWriter.DroppedMessages + writer.Count);
     }
 
     [TestMethod]
@@ -471,6 +736,60 @@ public class LogManagerLifecycleTests
         WaitUntil(() => writer.DisposeCount == 1);
         Assert.IsTrue(log.Wait(TestTimeout));
         Assert.AreEqual(0, writer.CallsAfterDispose);
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public void SynchronousRetirement_WithStuckCleanup_RespectsTimeout(bool shutdown, bool blockDispose)
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        void Block()
+        {
+            entered.Set();
+            if (!release.Wait(TestTimeout)) throw new TimeoutException();
+        }
+
+        var writer = new TestWriter
+        {
+            OnFlush = blockDispose ? null : Block,
+            OnDispose = blockDispose ? Block : null
+        };
+        var errors = new ConcurrentQueue<LogError>();
+        var config = CreateConfig(writer);
+        config.ShutdownTimeout = TimeSpan.FromMilliseconds(50);
+        config.ErrorHandler = errors.Enqueue;
+        LogManager.Initialize(config);
+        LogShutdownResult result = default;
+        var retire = Task.Run(() =>
+        {
+            if (shutdown)
+            {
+                result = LogManager.Shutdown();
+            }
+            else
+            {
+                config.RootLogger.Writers.Clear();
+                config.ApplyChanges();
+            }
+        });
+        try
+        {
+            Assert.IsTrue(entered.Wait(TestTimeout));
+            Assert.IsTrue(retire.Wait(TimeSpan.FromSeconds(2)), "Writer cleanup bypassed the retirement timeout.");
+            Assert.IsFalse(result.WritersClosed);
+            Assert.AreEqual(0, writer.DisposeCount);
+            Assert.IsTrue(errors.Any(static error => error.Kind == LogErrorKind.Shutdown));
+        }
+        finally
+        {
+            release.Set();
+            Assert.IsTrue(retire.Wait(TestTimeout));
+            WaitUntil(() => writer.DisposeCount == 1);
+        }
     }
 
     [TestMethod]
@@ -613,6 +932,13 @@ public class LogManagerLifecycleTests
     private static void WaitUntil(Func<bool> condition)
         => Assert.IsTrue(SpinWait.SpinUntil(condition, TestTimeout), "Timed out waiting for a condition.");
 
+    private sealed class ThrowingTimeProvider : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => throw new NotSupportedException("clock");
+
+        public override long GetTimestamp() => throw new NotSupportedException("clock");
+    }
+
     private sealed class TestWriter : LogWriter
     {
         private int _count;
@@ -630,6 +956,10 @@ public class LogManagerLifecycleTests
 
         public Action? OnLog { get; set; }
 
+        public Action? OnFlush { get; init; }
+
+        public Action? OnDispose { get; init; }
+
         public int Count => Volatile.Read(ref _count);
 
         public int FlushCount => Volatile.Read(ref _flushCount);
@@ -641,11 +971,16 @@ public class LogManagerLifecycleTests
         public override void Flush()
         {
             CheckNotDisposed();
+            OnFlush?.Invoke();
             CountsAtFlush.Enqueue(Count);
             Interlocked.Increment(ref _flushCount);
         }
 
-        public override void Dispose() => Interlocked.Increment(ref _disposeCount);
+        public override void Dispose()
+        {
+            OnDispose?.Invoke();
+            Interlocked.Increment(ref _disposeCount);
+        }
 
         protected override void Log(LogMessage logMessage)
         {

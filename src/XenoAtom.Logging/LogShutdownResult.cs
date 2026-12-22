@@ -8,14 +8,14 @@ namespace XenoAtom.Logging;
 /// The result of <see cref="LogManager.Shutdown(TimeSpan)"/>.
 /// </summary>
 /// <param name="WritersClosed">
-/// Indicates whether all writers were flushed and disposed. Otherwise a writer was still busy at the end of the timeout:
-/// they are closed later, if that writer returns.
+/// Indicates whether all writers were successfully flushed and disposed. Otherwise cleanup failed, or a writer was still
+/// busy at the end of the timeout. Pending cleanup continues if that writer returns; failed cleanup is not retried.
 /// </param>
 /// <param name="LostMessages">The number of queued messages that were not written before the timeout.</param>
 public readonly record struct LogShutdownResult(bool WritersClosed, long LostMessages)
 {
     /// <summary>
-    /// Gets a value indicating whether every message was written and all writers are closed.
+    /// Gets a value indicating whether no queued messages were lost at shutdown and all writers were successfully closed.
     /// </summary>
     public bool IsComplete => WritersClosed && LostMessages == 0;
 }

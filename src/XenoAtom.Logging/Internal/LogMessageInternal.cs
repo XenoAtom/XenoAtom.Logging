@@ -38,6 +38,11 @@ internal sealed class LogMessageInternal
     internal int NestingDepth;
 
     /// <summary>
+    /// Whether this message originated in the error handler, including when dispatched on another thread.
+    /// </summary>
+    internal bool IsFromErrorHandler;
+
+    /// <summary>
     /// The state of the thread that logs this message, only valid until the message is submitted.
     /// </summary>
     internal LogThreadState LoggingThread = null!;
@@ -118,12 +123,12 @@ internal sealed class LogMessageInternal
     {
         LoggingThread = thread;
         NestingDepth = thread.Depth;
+        IsFromErrorHandler = thread.IsInErrorHandler;
         _thread = thread.Thread;
         Logger = logger;
         Level = level;
-        var timeProvider = processor.TimeProvider;
-        Timestamp = timeProvider.GetUtcNow();
-        MonotonicTime = processor.IncludesMonotonicTime ? timeProvider.GetElapsedTime(0) : null;
+        Timestamp = processor.GetUtcNow();
+        MonotonicTime = processor.IncludesMonotonicTime ? processor.GetMonotonicTime() : null;
         CapturesValues = processor.CapturesValues;
         SequenceId = sequenceId;
         Scope = LogScopeContext.Current;
@@ -146,6 +151,7 @@ internal sealed class LogMessageInternal
     {
         LoggingThread = thread;
         NestingDepth = thread.Depth;
+        IsFromErrorHandler = thread.IsInErrorHandler;
         Logger = logger;
         Level = record.Level;
         Timestamp = record.Timestamp;
@@ -170,6 +176,7 @@ internal sealed class LogMessageInternal
     public void Initialize(LogMessageInternal source)
     {
         NestingDepth = source.NestingDepth;
+        IsFromErrorHandler = source.IsFromErrorHandler;
         Logger = source.Logger;
         Level = source.Level;
         Timestamp = source.Timestamp;
@@ -196,6 +203,7 @@ internal sealed class LogMessageInternal
     {
         Writers = [];
         NestingDepth = 0;
+        IsFromErrorHandler = false;
         LoggingThread = null!;
         CapturesValues = false;
         Logger = null!;

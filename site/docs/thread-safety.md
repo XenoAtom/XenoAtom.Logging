@@ -18,7 +18,7 @@ Writer exceptions do not propagate to the caller of a log method. See [Writer fa
 ## Configuration mutation
 
 - Treat `LogManagerConfig`, `LoggerConfig.Writers`, and writer filter collections as single-threaded configuration objects.
-- Build or update configuration from one thread, then call `LogManagerConfig.ApplyChanges()` to publish it. Until then, loggers use a snapshot of the previous configuration, filters included, so this is safe while other threads log.
+- Build or update configuration from one thread, then call `LogManagerConfig.ApplyChanges()` to publish it. Until then, both existing and newly requested loggers use the previous snapshot, filters included, so this is safe while other threads log.
 
 ## `LogProperties` ownership
 

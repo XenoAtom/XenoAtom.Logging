@@ -14,6 +14,7 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
 {
     private readonly bool _throwOnWriterError;
     private readonly Queue<LogRetirement> _retirements = new();
+    private Thread? _retirementThread;
     private long _droppedCount;
 
     internal LogMessageSyncProcessor(LogManagerConfig config) : base(config)
@@ -55,20 +56,32 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
 
     public override bool Flush(TimeSpan timeout)
     {
+        var deadline = LogDeadline.FromTimeout(timeout);
+        LogRetirement? pendingRetirement;
+        lock (_retirements)
+        {
+            pendingRetirement = _retirements.LastOrDefault();
+        }
+
         var thread = LogThreadState.Current;
         while (true)
         {
             var generation = Generation;
             if (generation.TryEnter(thread, out var isNested))
             {
+                bool success;
                 try
                 {
-                    return LogMessageDispatcher.Flush(generation.Writers, Errors, LogDeadline.FromTimeout(timeout));
+                    success = LogMessageDispatcher.Flush(generation.Writers, Errors, deadline);
                 }
                 finally
                 {
                     generation.Exit(thread, isNested);
                 }
+
+                // A removed writer is no longer in Generation.Writers, but still owns earlier messages.
+                return success && (pendingRetirement is null ||
+                    (pendingRetirement.Wait(LogDeadline.GetRemaining(deadline)) && pendingRetirement.Succeeded));
             }
 
             if (generation == Generation)
@@ -89,29 +102,53 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
 
     public override void ServiceRetirements()
     {
+        lock (_retirements)
+        {
+            if (_retirements.Count == 0)
+            {
+                return;
+            }
+
+            if (_retirementThread is null)
+            {
+                // Cleanup must neither bypass the caller's timeout nor depend on an available thread-pool worker.
+                _retirementThread = new Thread(RunRetirements)
+                {
+                    IsBackground = true,
+                    Name = "XenoAtom.Logging.SyncRetirement"
+                };
+                _retirementThread.UnsafeStart();
+            }
+
+            Monitor.Pulse(_retirements);
+        }
+    }
+
+    private void RunRetirements()
+    {
         while (true)
         {
             LogRetirement? retirement;
             lock (_retirements)
             {
-                // Retirements complete in order, because a call that uses an old generation can still reach a writer
-                // that a later configuration removed.
-                if (!_retirements.TryPeek(out retirement) || retirement.IsClaimed || !retirement.IsQuiescent)
+                // Keep FIFO order: older generations can still use writers removed by a later configuration.
+                while (!_retirements.TryPeek(out retirement) || !retirement.IsQuiescent)
                 {
-                    return;
+                    Monitor.Wait(_retirements);
                 }
-
-                retirement.IsClaimed = true;
             }
 
-            LogMessageDispatcher.FlushAndDispose(retirement.Writers, Errors, LogDeadline.FromTimeout(ShutdownTimeout));
-
+            var success = LogMessageDispatcher.FlushAndDispose(retirement.Writers, Errors, LogDeadline.FromTimeout(ShutdownTimeout));
             lock (_retirements)
             {
                 _retirements.Dequeue();
             }
 
-            retirement.Complete();
+            retirement.Complete(success);
+            if (retirement.IsFinal)
+            {
+                return;
+            }
         }
     }
 
@@ -122,12 +159,12 @@ internal sealed class LogMessageSyncProcessor : LogMessageProcessor
         // When a writer shuts logging down, the writers are closed once its log call ends
         if (LogThreadState.Current.Depth > 0)
         {
-            return new LogShutdownResult(retirement.Wait(TimeSpan.Zero), 0);
+            return new LogShutdownResult(retirement.Wait(TimeSpan.Zero) && retirement.Succeeded, 0);
         }
 
         if (retirement.Wait(timeout))
         {
-            return new LogShutdownResult(true, 0);
+            return new LogShutdownResult(retirement.Succeeded, 0);
         }
 
         Errors.Report(null, LogErrorKind.Shutdown, new TimeoutException($"A writer was still in use after the shutdown timeout ({timeout.TotalMilliseconds:0} ms)."));

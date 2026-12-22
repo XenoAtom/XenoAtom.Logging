@@ -24,6 +24,7 @@ public sealed class LogManager
 
     private readonly LogManagerConfig _config;
     private readonly LogMessageProcessor _processor;
+    private LoggerConfig[] _loggerConfigs = [];
 
     private LogManager(LogManagerConfig config, LogMessageProcessor processor)
     {
@@ -177,6 +178,7 @@ public sealed class LogManager
     /// <remarks>
     /// Logging continues during and after this call. In synchronous mode, the writers are flushed by the calling thread, and the
     /// timeout only applies to the writers that support it: see <see cref="LogWriter.Flush(TimeSpan)"/>.
+    /// It also waits, within the timeout, for the writers that were removed from the configuration to be closed.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is negative or too long.</exception>
     public static bool Flush(TimeSpan timeout)
@@ -231,7 +233,7 @@ public sealed class LogManager
                 logger = new Logger(name);
                 if (_instance is { } instance)
                 {
-                    logger.Configure(instance.CreateLoggerState(logger, instance._processor.Generation, instance.GetSortedLoggerConfigs()));
+                    logger.Configure(instance.CreateLoggerState(logger, instance._processor.Generation, instance._loggerConfigs));
                 }
 
                 Loggers[name] = logger;
@@ -327,8 +329,9 @@ public sealed class LogManager
     /// </summary>
     private void PublishConfiguration()
     {
+        var loggerConfigs = GetSortedLoggerConfigs();
         var writers = new HashSet<LogWriter>(ReferenceEqualityComparer.Instance);
-        foreach (var loggerConfig in (IEnumerable<LoggerConfig>)[_config.RootLogger, .. _config.Loggers])
+        foreach (var loggerConfig in loggerConfigs)
         {
             foreach (var writerConfig in loggerConfig.Writers)
             {
@@ -340,13 +343,13 @@ public sealed class LogManager
         }
 
         var generation = new LogConfigurationGeneration(_processor, [.. writers]);
-        var loggerConfigs = GetSortedLoggerConfigs();
         var states = new List<(Logger Logger, ComputedLoggerState State)>(Loggers.Count);
         foreach (var logger in Loggers.Values)
         {
             states.Add((logger, CreateLoggerState(logger, generation, loggerConfigs)));
         }
 
+        _loggerConfigs = loggerConfigs;
         foreach (var (logger, state) in states)
         {
             logger.Configure(state);
@@ -357,8 +360,27 @@ public sealed class LogManager
 
     private LoggerConfig[] GetSortedLoggerConfigs()
     {
+        // New loggers must use the same snapshot as existing ones, never the mutable configuration being edited.
+        LoggerConfig[] loggerConfigs = [_config.RootLogger, .. _config.Loggers];
+        for (var i = 0; i < loggerConfigs.Length; i++)
+        {
+            var source = loggerConfigs[i];
+            var snapshot = new LoggerConfig(source.Name)
+            {
+                MinimumLevel = source.MinimumLevel,
+                OverflowMode = source.OverflowMode,
+                IncludeParentWriters = source.IncludeParentWriters
+            };
+            foreach (var writer in source.Writers)
+            {
+                snapshot.Writers.Add(new LogWriterConfig(writer.Writer, writer.MinimumLevel));
+            }
+
+            loggerConfigs[i] = snapshot;
+        }
+
+        loggerConfigs[0].OverflowMode = _config.OverflowMode ?? loggerConfigs[0].OverflowMode;
         // All the configurations that match a logger are prefixes of its name, so this order goes from the parents to the children
-        LoggerConfig[] loggerConfigs = [.. _config.Loggers];
         Array.Sort(loggerConfigs, static (a, b) => string.CompareOrdinal(a.Name, b.Name));
         return loggerConfigs;
     }
@@ -366,12 +388,13 @@ public sealed class LogManager
     private ComputedLoggerState CreateLoggerState(Logger logger, LogConfigurationGeneration generation, LoggerConfig[] sortedLoggerConfigs)
     {
         // The most specific configuration wins
-        var level = _config.RootLogger.MinimumLevel ?? LogLevel.None;
-        var overflowMode = _config.OverflowMode ?? _config.RootLogger.OverflowMode;
+        var rootLogger = sortedLoggerConfigs[0];
+        var level = rootLogger.MinimumLevel ?? LogLevel.None;
+        var overflowMode = rootLogger.OverflowMode;
         var writers = new List<LogWriterConfig>();
-        AddWriters(_config.RootLogger);
+        AddWriters(rootLogger);
 
-        foreach (var loggerConfig in sortedLoggerConfigs)
+        foreach (var loggerConfig in sortedLoggerConfigs.AsSpan(1))
         {
             if (!IsLoggerOrChild(logger.Name, loggerConfig.Name))
             {

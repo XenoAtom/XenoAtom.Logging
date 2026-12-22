@@ -120,11 +120,15 @@ internal sealed class LogRetirement
     /// </summary>
     public long Ticket { get; set; } = -1;
 
-    public bool IsClaimed { get; set; }
+    public bool Succeeded { get; private set; }
 
     public bool IsQuiescent => Generation is null || Generation.IsQuiescent;
 
-    public void Complete() => _completed.Set();
+    public void Complete(bool succeeded)
+    {
+        Succeeded = succeeded;
+        _completed.Set();
+    }
 
     public bool Wait(TimeSpan timeout) => _completed.Wait(timeout);
 }

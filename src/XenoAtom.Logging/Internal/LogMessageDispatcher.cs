@@ -17,7 +17,9 @@ internal static class LogMessageDispatcher
     {
         Exception? firstException = null;
         var previousDepth = thread.Depth;
+        var wasInErrorHandler = thread.IsInErrorHandler;
         thread.Depth = message.NestingDepth + 1;
+        thread.IsInErrorHandler |= message.IsFromErrorHandler;
         try
         {
             var logMessage = new LogMessage(message);
@@ -37,6 +39,7 @@ internal static class LogMessageDispatcher
         finally
         {
             thread.Depth = previousDepth;
+            thread.IsInErrorHandler = wasInErrorHandler;
         }
 
         return firstException;
@@ -84,17 +87,20 @@ internal static class LogMessageDispatcher
     /// <summary>
     /// Flushes and disposes writers. The caller guarantees that no log call uses them anymore.
     /// </summary>
-    public static void FlushAndDispose(LogWriter[] writers, LogErrorReporter errors, long deadline)
+    /// <returns><see langword="true"/> if every writer flushed and disposed successfully.</returns>
+    public static bool FlushAndDispose(LogWriter[] writers, LogErrorReporter errors, long deadline)
     {
-        Flush(writers, errors, deadline);
+        var success = Flush(writers, errors, deadline);
         foreach (var writer in writers)
         {
-            RunWriterAction(writer, LogErrorKind.Dispose, errors, static (writer, _) =>
+            success &= RunWriterAction(writer, LogErrorKind.Dispose, errors, static (writer, _) =>
             {
                 writer.Dispose();
                 return true;
             }, 0);
         }
+
+        return success;
     }
 
     private static bool RunWriterAction(LogWriter writer, LogErrorKind kind, LogErrorReporter errors, Func<LogWriter, long, bool> action, long state)

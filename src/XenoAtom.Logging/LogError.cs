@@ -38,7 +38,7 @@ public enum LogErrorKind
     Shutdown,
 
     /// <summary>
-    /// An internal error of the logging system.
+    /// <see cref="LogManagerConfig.TimeProvider"/> threw, or an internal error of the logging system.
     /// </summary>
     Internal,
 }

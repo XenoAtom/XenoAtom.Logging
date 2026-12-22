@@ -131,7 +131,7 @@ public class LogMessageAsyncProcessorTests
     }
 
     [TestMethod]
-    public void AsyncProcessor_DropMode_RespectsMaxDataBufferCount()
+    public void AsyncProcessor_DropMode_UnderLoad_AccountsForEveryMessage()
     {
         using var gate = new ManualResetEventSlim(false);
         var writer = new BlockingCaptureWriter(gate);
@@ -154,7 +154,9 @@ public class LogMessageAsyncProcessorTests
         {
             gate.Set();
         }
+        var dropped = LogManager.GetDiagnostics().DroppedMessages;
         LogManager.Shutdown();
+        Assert.AreEqual(50_000, dropped + writer.Messages.Count);
     }
 
     [TestMethod]
@@ -208,7 +210,7 @@ public class LogMessageAsyncProcessorTests
     }
 
     [TestMethod]
-    public void AsyncProcessor_BlockMode_DoesNotAllocateBeyondMaxDataBufferCount()
+    public void AsyncProcessor_BlockMode_UnderLoad_DeliversEveryMessage()
     {
         var writer = new TextLengthCountingWriter();
         var config = CreateConfig(writer);
@@ -225,7 +227,10 @@ public class LogMessageAsyncProcessorTests
         }
 
         WaitUntil(() => writer.Count >= messageCount, TimeSpan.FromSeconds(10));
+        var dropped = LogManager.GetDiagnostics().DroppedMessages;
         LogManager.Shutdown();
+        Assert.AreEqual(messageCount, writer.Count);
+        Assert.AreEqual(0, dropped);
     }
 
     [TestMethod]

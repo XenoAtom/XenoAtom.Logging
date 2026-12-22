@@ -74,8 +74,12 @@ internal sealed class LogMessageQueueWorker
     private int _processedSinceProducerWake;
     private int _batchCount;
     private long _batchStart;
+    private int _batchNestingDepth;
+    private bool _batchIsFromErrorHandler;
+    private bool _batchHasDropNotice;
     private long _lastDropNotice = long.MinValue / 2;
     private long _dropCountInNotices;
+    private bool _isWritingDropNotice;
     private LogThreadState _threadState = null!;
 
     /// <summary>
@@ -181,6 +185,7 @@ internal sealed class LogMessageQueueWorker
                 return false;
             }
 
+            request.Retirement = _retirements.LastOrDefault();
             _flushRequests.Add(request);
             _hasRequests = true;
         }
@@ -228,7 +233,7 @@ internal sealed class LogMessageQueueWorker
 
         if (retirement.Wait(timeout))
         {
-            return new LogShutdownResult(true, Interlocked.Read(ref _lostCount));
+            return new LogShutdownResult(retirement.Succeeded, Interlocked.Read(ref _lostCount));
         }
 
         // From here the background thread discards messages, which lets it reach the disposal of the writers quickly
@@ -244,7 +249,7 @@ internal sealed class LogMessageQueueWorker
         var lostCount = Interlocked.Read(ref _lostCount) + (closed ? 0 : _queue.Count);
         _errors.Report(null, LogErrorKind.Shutdown, new TimeoutException(
             $"The logging queue was not empty after the shutdown timeout ({timeout.TotalMilliseconds:0} ms): {lostCount} messages were lost."));
-        return new LogShutdownResult(closed, lostCount);
+        return new LogShutdownResult(closed && retirement.Succeeded, lostCount);
     }
 
     // A message logged by a writer never blocks: the thread that would make room may be the one waiting.
@@ -262,7 +267,7 @@ internal sealed class LogMessageQueueWorker
             _silentDropCount.Increment();
             Interlocked.Increment(ref _lostCount);
         }
-        else if (overflowMode == LoggerOverflowMode.Drop)
+        else if (overflowMode == LoggerOverflowMode.Drop || (Thread.CurrentThread == _thread && _isWritingDropNotice))
         {
             _silentDropCount.Increment();
         }
@@ -273,6 +278,9 @@ internal sealed class LogMessageQueueWorker
             if (!_hasDropToNotify)
             {
                 _hasDropToNotify = true;
+                // Recursive drops can occur on another writer's thread while this queue is empty and asleep.
+                // There may be no later enqueue to wake the worker for the notice.
+                Wake();
             }
         }
     }
@@ -378,16 +386,12 @@ internal sealed class LogMessageQueueWorker
         {
             if (_abandoned)
             {
+                _silentDropCount.Increment();
                 Interlocked.Increment(ref _lostCount);
                 return;
             }
 
-            if (_batchCount == 0)
-            {
-                _batchStart = Environment.TickCount64;
-            }
-
-            _batchCount++;
+            AddToBatch(message);
             LogMessageDispatcher.Dispatch(_threadState, message, message.Writers, _errors);
             if (message.Level >= _options.FlushLevel)
             {
@@ -442,8 +446,43 @@ internal sealed class LogMessageQueueWorker
             return;
         }
 
+        var previousDepth = _threadState.Depth;
+        var wasInErrorHandler = _threadState.IsInErrorHandler;
+        var wasWritingDropNotice = _isWritingDropNotice;
+        _threadState.Depth = Math.Max(previousDepth, _batchNestingDepth);
+        _threadState.IsInErrorHandler |= _batchIsFromErrorHandler;
+        _isWritingDropNotice |= _batchHasDropNotice;
         _batchCount = 0;
-        LogMessageDispatcher.CompleteBatch(_writers, _errors);
+        try
+        {
+            // Batch callbacks run later than Dispatch, but must retain the origin of their messages. Otherwise a
+            // callback that logs starts at depth zero every time and can feed itself indefinitely.
+            LogMessageDispatcher.CompleteBatch(_writers, _errors);
+        }
+        finally
+        {
+            _threadState.Depth = previousDepth;
+            _threadState.IsInErrorHandler = wasInErrorHandler;
+            _isWritingDropNotice = wasWritingDropNotice;
+        }
+    }
+
+    private void AddToBatch(LogMessageInternal message)
+    {
+        if (_batchCount == 0)
+        {
+            _batchStart = Environment.TickCount64;
+            _batchNestingDepth = message.NestingDepth;
+            _batchIsFromErrorHandler = message.IsFromErrorHandler;
+            _batchHasDropNotice = false;
+        }
+        else
+        {
+            _batchNestingDepth = Math.Max(_batchNestingDepth, message.NestingDepth);
+            _batchIsFromErrorHandler &= message.IsFromErrorHandler;
+        }
+
+        _batchCount++;
     }
 
     private void WriteDropNotice()
@@ -471,10 +510,22 @@ internal sealed class LogMessageQueueWorker
         }
 
         var message = _pool.Rent();
-        _initializeDropNotice(message, count);
-        LogMessageDispatcher.Dispatch(_threadState, message, _dropNoticeWriters, _errors);
-        _pool.Return(message);
-        _batchCount++;
+        _isWritingDropNotice = true;
+        try
+        {
+            _initializeDropNotice(message, count);
+            // A notice must not start another chain of nested messages and notices. Recursive attempts are counted,
+            // but do not produce another notice about the notice itself.
+            message.NestingDepth = LogThreadState.MaxNestingDepth - 1;
+            AddToBatch(message);
+            _batchHasDropNotice = true;
+            LogMessageDispatcher.Dispatch(_threadState, message, _dropNoticeWriters, _errors);
+        }
+        finally
+        {
+            _isWritingDropNotice = false;
+            _pool.Return(message);
+        }
     }
 
     /// <summary>
@@ -519,17 +570,19 @@ internal sealed class LogMessageQueueWorker
                 ServiceFlushRequests(isFinal: true);
             }
 
-            LogMessageDispatcher.FlushAndDispose(retirement.Writers, _errors, LogDeadline.FromTimeout(_options.ShutdownTimeout));
+            var success = LogMessageDispatcher.FlushAndDispose(retirement.Writers, _errors, LogDeadline.FromTimeout(_options.ShutdownTimeout));
             lock (_requestLock)
             {
                 _retirements.Dequeue();
             }
 
-            retirement.Complete();
+            retirement.Complete(success);
             if (retirement.IsFinal)
             {
                 return true;
             }
+
+            ServiceFlushRequests(isFinal: false);
         }
     }
 
@@ -542,7 +595,8 @@ internal sealed class LogMessageQueueWorker
             for (var i = _flushRequests.Count - 1; i >= 0; i--)
             {
                 var request = _flushRequests[i];
-                if (isFinal || _processedCount >= request.Ticket)
+                if (isFinal || (_processedCount >= request.Ticket &&
+                    (request.Retirement is null || request.Retirement.Wait(TimeSpan.Zero))))
                 {
                     (dueRequests ??= []).Add(request);
                     deadline = Math.Max(deadline, request.Deadline);
@@ -563,7 +617,7 @@ internal sealed class LogMessageQueueWorker
         var result = LogMessageDispatcher.Flush(_writers, _errors, deadline) && !_abandoned;
         foreach (var request in dueRequests)
         {
-            request.Result = result;
+            request.Result = result && (request.Retirement is null || request.Retirement.Succeeded);
             request.Completed.Set();
         }
     }
@@ -613,5 +667,7 @@ internal sealed class LogMessageQueueWorker
         public ManualResetEventSlim Completed { get; } = new(false);
 
         public bool Result { get; set; }
+
+        public LogRetirement? Retirement { get; set; }
     }
 }

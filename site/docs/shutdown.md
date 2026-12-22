@@ -32,7 +32,8 @@ Writers are also flushed without a call:
 Set `AsyncFlushOnIdle` to `false` for a writer whose flush is expensive, such as a database or a network.
 
 In synchronous mode, writers are only flushed by `Flush()`, by `FlushLevel` and at the end, unless they flush by themselves
-(see `AutoFlush` in [File and JSON Writers](file-writer.md)).
+(see `AutoFlush` in [File and JSON Writers](file-writer.md)). The thread that logs or calls `Flush()` runs the writers, so a
+writer that never returns blocks it. Use the asynchronous mode or an [`AsyncLogWriter`](memory-async-writers.md) to avoid it.
 
 ## Shutdown
 
@@ -51,6 +52,9 @@ if (!result.IsComplete)
 - After the timeout, the remaining messages are discarded and counted in `LogShutdownResult.LostMessages`.
 - A writer is never disposed while it is in use. If one is stuck, `Shutdown` returns with `WritersClosed` set to
   `false`, and the writers are closed if it ever ends its work.
+- If the queue is not empty at the end of the timeout, `Shutdown` can take half a second more to close the writers.
+- Writers are flushed and disposed on a background thread, in synchronous mode too, so that a stuck writer cannot exceed the
+  timeout. If one of them throws, `WritersClosed` is `false` as well, and the error is reported.
 - Loggers remain valid. Their calls do nothing until the next `Initialize`, which configures them again.
 
 ```csharp
@@ -69,8 +73,8 @@ In tests, call `LogManager.Shutdown()` in both setup and cleanup to isolate thei
 ## Changing writers at runtime
 
 `LogManagerConfig.ApplyChanges()` publishes the current configuration. A writer that is no longer part of it is flushed and
-disposed once the messages logged before the change are written, and `ApplyChanges` returns after that. Do not use
-this writer again.
+disposed once the messages logged before the change are written. The call waits up to `ShutdownTimeout`, except when called
+by a writer; unfinished retirement continues in the background. Do not use a removed writer again.
 
 ## Writer failures
 
@@ -93,6 +97,8 @@ applies to the synchronous mode, and is mostly useful in tests.
 A writer, or the code it calls, can log. To prevent it from feeding itself forever, a message logged while writing such a
 message is dropped. In asynchronous mode, these messages are also dropped instead of waiting when the queue is full,
 because the thread that would make room may be the one that waits.
+
+Messages that a writer logs while it receives the notice of dropped messages are dropped, and counted without another notice.
 
 A writer that calls `Flush()` gets `false`, and one that calls `Shutdown()` does not wait for the end of its own work.
 

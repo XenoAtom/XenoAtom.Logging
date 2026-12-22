@@ -35,7 +35,7 @@ It includes a high-efficiency interpolated logging API, structured properties/sc
   - `AsyncLogWriter` gives a slow writer its own queue and thread
 - **Operational support**:
   - A failing writer affects neither the other writers nor the caller, and is reported to `LogManagerConfig.ErrorHandler`
-  - `LogManager.Flush()`, and `LogManager.Shutdown()` that reports lost messages
+  - `LogManager.Flush()`, and `LogManager.Shutdown()` that reports lost messages and writers that could not be closed
   - Writers can be added and removed at runtime with `ApplyChanges()`
   - Runtime diagnostics via `LogManager.GetDiagnostics()` (`DroppedMessages`, `ErrorCount`)
   - NativeAOT and trimming oriented (`IsAotCompatible`, `IsTrimmable`)
