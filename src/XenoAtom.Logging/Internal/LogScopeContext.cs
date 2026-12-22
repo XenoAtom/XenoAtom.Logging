@@ -22,21 +22,50 @@ internal static class LogScopeContext
 
     public static void Pop(LogScopeNode node)
     {
-        node.IsEnded = true;
-
-        // Scopes can end in another order than the reverse of their start. A scope that ends before an inner one stays visible
-        // until the inner one ends.
         var current = CurrentNode.Value;
-        var active = current;
-        while (active is { IsEnded: true })
+        if (current is null)
         {
-            active = active.Parent;
+            return;
         }
 
-        if (!ReferenceEquals(active, current))
+        if (ReferenceEquals(current.Identity, node))
         {
+            var active = current.Parent;
+            while (active is { IsEnded: true })
+            {
+                active = active.Parent;
+            }
+
             CurrentNode.Value = active;
+            return;
         }
+
+        // Only this flow ends a scope. Never mutate nodes inherited by another ExecutionContext or captured by a message.
+        var target = current.Parent;
+        while (target is not null && !ReferenceEquals(target.Identity, node))
+        {
+            target = target.Parent;
+        }
+
+        if (target is null || target.IsEnded)
+        {
+            return;
+        }
+
+        // Out-of-order disposal is uncommon. Copy just the path to the ended scope and share the immutable property payloads.
+        var path = new List<LogScopeNode>();
+        for (var scan = current; !ReferenceEquals(scan, target); scan = scan.Parent!)
+        {
+            path.Add(scan);
+        }
+
+        var replacement = new LogScopeNode(target, target.Parent, isEnded: true);
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            replacement = new LogScopeNode(path[i], replacement, path[i].IsEnded);
+        }
+
+        CurrentNode.Value = replacement;
     }
 }
 
@@ -50,7 +79,6 @@ internal sealed class LogScopeNode
 {
     private readonly byte[] _payload;
     private readonly int _count;
-    private volatile bool _isEnded;
 
     public LogScopeNode(LogScopeNode? parent, LogPropertiesReader properties)
     {
@@ -58,6 +86,17 @@ internal sealed class LogScopeNode
         Depth = parent is null ? 1 : parent.Depth + 1;
         _payload = properties.Payload.ToArray();
         _count = properties.Count;
+        Identity = this;
+    }
+
+    internal LogScopeNode(LogScopeNode source, LogScopeNode? parent, bool isEnded)
+    {
+        Parent = parent;
+        Depth = source.Depth;
+        _payload = source._payload;
+        _count = source._count;
+        Identity = source.Identity;
+        IsEnded = isEnded;
     }
 
     /// <summary>
@@ -80,6 +119,8 @@ internal sealed class LogScopeNode
 
     public LogScopeNode? Parent { get; }
 
+    public LogScopeNode Identity { get; }
+
     /// <summary>
     /// Gets the number of scopes from the outermost one to this one.
     /// </summary>
@@ -87,9 +128,5 @@ internal sealed class LogScopeNode
 
     public LogPropertiesReader Properties => new(_payload, _count);
 
-    public bool IsEnded
-    {
-        get => _isEnded;
-        set => _isEnded = value;
-    }
+    public bool IsEnded { get; }
 }

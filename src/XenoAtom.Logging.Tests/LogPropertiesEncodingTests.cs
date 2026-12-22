@@ -127,6 +127,55 @@ public class LogPropertiesEncodingTests
         properties.Dispose();
     }
 
+    [TestMethod]
+    public void LogProperties_CopiesAliasedValuesAndPayloadWhenGrowing()
+    {
+        using var properties = new LogProperties { ("head", new string('a', 100)) };
+        var value = properties.AsReader()[0].Value;
+        properties.Add("copy", value);
+        properties.AddRange(properties);
+        var entries = Read(properties);
+        Assert.HasCount(4, entries);
+        Assert.AreEqual(entries[0], entries[2]);
+        Assert.AreEqual(entries[1], entries[3]);
+        Assert.AreEqual(entries[0].Value, entries[1].Value);
+        Assert.AreEqual(100, entries[1].Value.Length);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void LogProperties_DoesNotReadReturnedBufferWhenCopyingAnAlias(bool copyPayload)
+    {
+        using var properties = new LogProperties { ("head", new string('a', 100)) };
+        using var listener = new ReturnedBufferPoisoner<byte>(properties.BufferLength, 0xFF);
+        if (copyPayload)
+        {
+            properties.AddRange(properties);
+        }
+        else
+        {
+            properties.Add("copy", properties.AsReader()[0].Value);
+        }
+
+        Assert.IsTrue(listener.Poisoned, "The old buffer must have been returned and reused during growth.");
+        var entries = Read(properties);
+        Assert.HasCount(2, entries);
+        Assert.AreEqual(new string('a', 100), entries[1].Value);
+    }
+
+    [TestMethod]
+    public void NullableBooleans_AndNullLiterals_AreTyped()
+    {
+        using var properties = new LogProperties { ("true", (bool?)true), ("false", (bool?)false), ("none", (bool?)null), ("literal", null) };
+        properties.Add("another", null);
+        AssertValue(properties, "true", LogPropertyKind.Boolean, true);
+        AssertValue(properties, "false", LogPropertyKind.Boolean, false);
+        Assert.AreEqual(LogPropertyKind.Null, properties.AsReader()[2].Kind);
+        Assert.AreEqual(LogPropertyKind.Null, properties.AsReader()[3].Kind);
+        Assert.AreEqual(LogPropertyKind.Null, properties.AsReader()[4].Kind);
+    }
+
     private static List<(string Name, string Value)> Read(LogProperties properties)
     {
         var list = new List<(string Name, string Value)>();
@@ -137,4 +186,5 @@ public class LogPropertiesEncodingTests
 
         return list;
     }
+
 }

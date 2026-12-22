@@ -41,12 +41,13 @@ public static partial class AppLogs
 }
 ```
 
-`[LogMethodMarkup]` requires the `XenoAtom.Logging.Terminal` package, because generated code routes through the terminal markup APIs.
+`[LogMethodMarkup]` requires the `XenoAtom.Logging.Terminal` package, which renders the markup.
 
-The generated method checks the level first, then writes the text and the properties directly into the message, with a
+Both kinds of generated method check the level first, then write the text and the properties directly into the message with a
 [`LogMessageBuilder`](messages.md#build-a-message-piece-by-piece). The template is parsed at compile time only.
 
-`[LogMethodMarkup]` sets the message markup flag (`LogMessage.IsMarkup = true`), so terminal sinks can render markup while file/stream/json sinks keep stripping tags as documented.
+`[LogMethodMarkup]` marks the message as markup (`LogMessage.IsMarkup`) and escapes the tags in the values. Terminal writers render
+the markup, and the others remove it.
 
 ## Parameters
 
@@ -66,12 +67,15 @@ kind. It is not set by `[LogMethodMarkup]`.
 
 - Placeholder syntax: `{name}`, `{name,alignment}`, `{name:format}`, `{name,alignment:format}`
 - Escaped braces: write two opening braces (`{` then `{`) or two closing braces (`}` then `}`).
-- Placeholder names must match method parameter names (case-insensitive)
+- A placeholder has the name of a parameter. The case only matters if several parameters have this name.
+
+The method is `static partial void`, in partial types, and can be an extension method. Generic methods and types, and `ref`, `out`,
+`in`, `params` and optional parameters are not supported.
 
 ## Analyzer diagnostics
 
 - `XLG0100`: the type of a parameter that is formatted may allocate during generated logging.
-  - Preferred types: `string`, `bool`, unmanaged `ISpanFormattable` values.
+  - Preferred types: `string`, character spans, `bool`, unmanaged `ISpanFormattable` values, and `ISpanFormattable` objects.
 
 ## Generator diagnostics
 

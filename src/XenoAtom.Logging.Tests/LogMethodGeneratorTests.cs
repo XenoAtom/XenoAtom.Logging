@@ -4,6 +4,7 @@
 
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -72,8 +73,9 @@ public class LogMethodGeneratorTests
         AssertCompilationSuccess(outputCompilation);
 
         var generated = GetGeneratedSource(driver);
-        Assert.IsTrue(generated.Contains("global::XenoAtom.Logging.LoggerMarkupExtensions.LogMarkup(logger, global::XenoAtom.Logging.LogLevel.Info", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("$\"[green]User {userId}[/] connected\"", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("new global::XenoAtom.Logging.LogMessageBuilder(logger, global::XenoAtom.Logging.LogLevel.Info", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("isMarkup: true", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("AppendProperty(\"userId\", userId)", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -126,9 +128,9 @@ public class LogMethodGeneratorTests
 
         var generated = GetGeneratedSource(driver);
         Assert.IsTrue(generated.Contains("new global::XenoAtom.Logging.LogEventId(42, \"FailureEvent\")", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("global::XenoAtom.Logging.LoggerMarkupExtensions.LogMarkup(logger, global::XenoAtom.Logging.LogLevel.Error", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("AddRange(properties)", StringComparison.Ordinal));
-        Assert.IsTrue(generated.Contains("__properties, exception", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("new global::XenoAtom.Logging.LogMessageBuilder(logger, global::XenoAtom.Logging.LogLevel.Error", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("AddProperties(properties)", StringComparison.Ordinal));
+        Assert.IsTrue(generated.Contains("exception, null, isMarkup: true", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -567,6 +569,501 @@ public class LogMethodGeneratorTests
         return writer.Messages;
     }
 
+    [TestMethod]
+    public void Generator_DoesNotCollideWithParameterNames()
+    {
+        var compilation = CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "{__builder}")]
+                public static partial void Plain(Logger logger, int __builder);
+                [LogMethodMarkup(LogLevel.Info, "{__properties}")]
+                public static partial void Markup(Logger logger, int __properties);
+                [LogMethod(LogLevel.Info, "message")]
+                public static partial void LoggerName(Logger __builder);
+                [LogMethodMarkup(LogLevel.Info, "message")]
+                public static partial void PropertiesName(Logger logger, LogProperties __properties);
+            }
+            """);
+        _ = RunGenerator(compilation, out var output, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        AssertCompilationSuccess(output);
+    }
+
+    [TestMethod]
+    public void Generator_HandlesOverloadsAndKeywordContainers()
+    {
+        var compilation = CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            namespace @namespace;
+            public partial record @class
+            {
+                public static partial class Nested
+                {
+                    [LogMethod(LogLevel.Info, "{event}")]
+                    public static partial void @void(Logger @this, int @event);
+                    [LogMethod(LogLevel.Info, "{event}")]
+                    public static partial void @void(Logger @this, long @event);
+                }
+            }
+            """);
+        _ = RunGenerator(compilation, out var output, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        AssertCompilationSuccess(output);
+    }
+
+    [TestMethod]
+    public void Generator_HandlesNamesDifferingOnlyInCase()
+    {
+        var compilation = CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            public static partial class Logs
+            {
+                [LogMethod(LogLevel.Info, "message")]
+                public static partial void Method(Logger logger);
+                [LogMethod(LogLevel.Info, "message")]
+                public static partial void method(Logger logger);
+            }
+            """);
+        _ = RunGenerator(compilation, out var output, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        AssertCompilationSuccess(output);
+    }
+
+    [TestMethod]
+    public void Generator_RejectsAmbiguousCaseInsensitivePlaceholder()
+    {
+        var compilation = CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            public static partial class Logs
+            {
+                [LogMethod(LogLevel.Info, "{Id}")]
+                public static partial void Method(Logger logger, int id, int ID);
+            }
+            """);
+        _ = RunGenerator(compilation, out _, out var diagnostics);
+        AssertHasDiagnostic(diagnostics, "XLG0003");
+    }
+
+    [TestMethod]
+    public void Generator_RejectsGenericContainingTypes()
+    {
+        var compilation = CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            public partial class Outer<T>
+            {
+                public static partial class Nested
+                {
+                    [LogMethod(LogLevel.Info, "message")]
+                    public static partial void Method(Logger logger);
+                }
+            }
+            """);
+        _ = RunGenerator(compilation, out _, out var diagnostics);
+        AssertHasDiagnostic(diagnostics, "XLG0001");
+    }
+
+    [TestMethod]
+    public void GeneratedMethods_MatchExactParameterCaseFirst()
+    {
+        var messages = InvokeGenerated(
+            """
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "{id} {ID}")]
+                public static partial void Values(Logger logger, int id, int ID);
+            }
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger) => GeneratedLogs.Values(logger, 1, 2);
+            }
+            """);
+        Assert.AreEqual("1 2", messages.Single().Text);
+        Assert.AreEqual("id=1:Integer ID=2:Integer", messages[0].Properties);
+    }
+
+    [TestMethod]
+    public void GeneratedMethods_PreserveFormatEscapesAndWhitespace()
+    {
+        var messages = InvokeGenerated(
+            """"
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "{value:000 }")]
+                public static partial void Plain(Logger logger, int value);
+                [LogMethodMarkup(LogLevel.Info, "{value:000\" ms\"} {{ok}}")]
+                public static partial void Markup(Logger logger, int value);
+            }
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger)
+                {
+                    GeneratedLogs.Plain(logger, 7);
+                    GeneratedLogs.Markup(logger, 7);
+                }
+            }
+            """");
+        Assert.AreEqual("007 ", messages[0].Text);
+        Assert.AreEqual("007 ms {ok}", messages[1].Text);
+    }
+
+    [TestMethod]
+    public void GeneratedMethods_ContainFailingObjectFormatting()
+    {
+        var messages = InvokeGenerated(
+            """
+            using System;
+            using XenoAtom.Logging;
+            namespace Demo;
+            public sealed class BadValue
+            {
+                public override string ToString() => throw new InvalidOperationException();
+            }
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "Value {value}")]
+                public static partial void Plain(Logger logger, object value);
+                [LogMethodMarkup(LogLevel.Info, "Value {value}")]
+                public static partial void Markup(Logger logger, object value);
+            }
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger)
+                {
+                    GeneratedLogs.Plain(logger, new BadValue());
+                    GeneratedLogs.Markup(logger, new BadValue());
+                }
+            }
+            """);
+        Assert.HasCount(2, messages);
+        foreach (var message in messages)
+        {
+            Assert.AreEqual("Value <format error: InvalidOperationException>", message.Text);
+            Assert.AreEqual("value=<format error: InvalidOperationException>:Text", message.Properties);
+        }
+    }
+
+    [TestMethod]
+    public void GeneratedMethods_CaptureNullableBooleans()
+    {
+        var messages = InvokeGenerated(
+            """
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "{flag} {missing}")]
+                public static partial void Values(Logger logger, bool? flag, bool? missing);
+            }
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger) => GeneratedLogs.Values(logger, true, null);
+            }
+            """);
+        Assert.AreEqual("True ", messages.Single().Text);
+        Assert.AreEqual("flag=True:Boolean missing=null:Null", messages[0].Properties);
+    }
+
+    [TestMethod]
+    public void GeneratedMarkup_UsesInvariantCultureAndContainsFormatErrors()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            var messages = InvokeGenerated(
+                """
+                using XenoAtom.Logging;
+                namespace Demo;
+                public static partial class GeneratedLogs
+                {
+                    [LogMethodMarkup(LogLevel.Info, "{value:F1} {bad:Q}")]
+                    public static partial void Values(Logger logger, double value, int bad);
+                }
+                public static class RuntimeInvoker
+                {
+                    public static void Invoke(Logger logger) => GeneratedLogs.Values(logger, 1.5, 1);
+                }
+                """);
+            Assert.AreEqual("1.5 <format error: FormatException>", messages.Single().Text);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [TestMethod]
+    public void GeneratedMethods_AcceptCharacterSpans()
+    {
+        var compilation = CreateCompilation(
+            """
+            using System;
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "{value}")]
+                public static partial void Values(Logger logger, ReadOnlySpan<char> value);
+            }
+            """);
+        _ = RunGenerator(compilation, out var output, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        AssertCompilationSuccess(output);
+    }
+
+    [TestMethod]
+    public void GeneratedMethods_UseSpanFormattingForReferenceTypes()
+    {
+        var messages = InvokeGenerated(
+            """
+            using System;
+            using XenoAtom.Logging;
+            namespace Demo;
+            public sealed class Value<T> : ISpanFormattable
+            {
+                public override string ToString() => throw new InvalidOperationException("Must use TryFormat");
+                public string ToString(string? format, IFormatProvider? provider) => ToString();
+                public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+                {
+                    charsWritten = 0;
+                    var text = format.IsEmpty ? "1.5".AsSpan() : format;
+                    if (!text.TryCopyTo(destination)) return false;
+                    charsWritten = text.Length;
+                    return true;
+                }
+            }
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "{value:custom}")]
+                public static partial void Method(Logger logger, Value<bool>? value);
+                [LogMethod(LogLevel.Info, "{value}")]
+                public static partial void Interface(Logger logger, ISpanFormattable? value);
+            }
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger)
+                {
+                    GeneratedLogs.Method(logger, new Value<bool>());
+                    GeneratedLogs.Method(logger, null);
+                    GeneratedLogs.Interface(logger, new Value<bool>());
+                }
+            }
+            """);
+        Assert.AreEqual("custom", messages[0].Text);
+        Assert.AreEqual("value=1.5:Text", messages[0].Properties);
+        Assert.AreEqual("", messages[1].Text);
+        Assert.AreEqual("value=null:Null", messages[1].Properties);
+        Assert.AreEqual("1.5", messages[2].Text);
+    }
+
+    [TestMethod]
+    [DataRow("Trace")]
+    [DataRow("Debug")]
+    [DataRow("Info")]
+    [DataRow("Warn")]
+    [DataRow("Error")]
+    [DataRow("Fatal")]
+    [DataRow("Log")]
+    public void LogOverloads_KeepPropertiesAndAttachmentsSeparate(string method)
+    {
+        var calls = new StringBuilder();
+        for (var mask = 0; mask < 8; mask++)
+        {
+            var arguments = new List<string>();
+            if (method == "Log") arguments.Add("LogLevel.Info");
+            if ((mask & 4) != 0) arguments.Add("eventId");
+            if ((mask & 2) != 0) arguments.Add("attachment");
+            if ((mask & 1) != 0) arguments.Add("properties");
+            var prefix = arguments.Count == 0 ? "" : string.Join(", ", arguments) + ", ";
+            calls.AppendLine($"logger.{method}({prefix}\"hello 42\");");
+            calls.AppendLine($"logger.{method}({prefix}$\"hello {{42}}\");");
+        }
+
+        var messages = InvokeGenerated(
+            $$"""
+            using System;
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger)
+                {
+                    var eventId = new LogEventId(1, "Event");
+                    object attachment = new InvalidOperationException("attached");
+                    using var properties = new LogProperties { ("id", 7) };
+                    {{calls}}
+                }
+            }
+            """);
+        Assert.HasCount(16, messages);
+        for (var i = 0; i < messages.Count; i++)
+        {
+            Assert.AreEqual("hello 42", messages[i].Text);
+            Assert.AreEqual((i / 2 & 1) != 0 ? "id=7:Integer" : "", messages[i].Properties, $"{method}: {i}");
+            Assert.AreEqual((i / 2 & 2) != 0, messages[i].Exception is InvalidOperationException, $"{method}: {i}");
+        }
+    }
+
+    [TestMethod]
+    public void GeneratedMethods_DoNotAllocateAfterWarmup()
+    {
+        var compilation = CreateCompilation(
+            """
+            using System;
+            using System.Net;
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static partial class GeneratedLogs
+            {
+                [LogMethod(LogLevel.Info, "{id} {flag} {day} {address}")]
+                public static partial void Plain(Logger logger, int id, bool? flag, DayOfWeek day, IPAddress address);
+                [LogMethodMarkup(LogLevel.Info, "[red]{id} {text}[/]")]
+                public static partial void Markup(Logger logger, int id, string text);
+            }
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger)
+                {
+                    GeneratedLogs.Plain(logger, 42, true, DayOfWeek.Friday, IPAddress.Loopback);
+                    GeneratedLogs.Markup(logger, 42, "[value]");
+                }
+            }
+            """);
+        _ = RunGenerator(compilation, out var output, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        var invoke = EmitAssembly(output).GetType("Demo.RuntimeInvoker")!.GetMethod("Invoke")!.CreateDelegate<Action<Logger>>();
+        LogManager.Initialize(new LogManagerConfig
+        {
+            CaptureInterpolatedValues = true,
+            RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { new NullWriter() } }
+        });
+        var logger = LogManager.GetLogger("Tests.Generated.Allocations");
+        for (var i = 0; i < 100; i++) invoke(logger);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) invoke(logger);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.IsLessThan(1000, allocated, $"{allocated} bytes");
+    }
+
+    [TestMethod]
+    public void Generator_DiagnosesUnsupportedRefLikeParameters()
+    {
+        var compilation = CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            public ref struct Value { }
+            public static partial class Logs
+            {
+                [LogMethod(LogLevel.Info, "{value}")]
+                public static partial void Method(Logger logger, Value value);
+            }
+            """);
+        _ = RunGenerator(compilation, out _, out var diagnostics);
+        AssertHasDiagnostic(diagnostics, "XLG0001");
+    }
+
+    [TestMethod]
+    public void Generator_PreservesExtensionAndScopedParameters()
+    {
+        var compilation = CreateCompilation(
+            """
+            using System;
+            using XenoAtom.Logging;
+            public static partial class Logs
+            {
+                [LogMethod(LogLevel.Info, "{value}")]
+                public static partial void Method(this Logger logger, scoped ReadOnlySpan<char> value);
+            }
+            """);
+        _ = RunGenerator(compilation, out var output, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        AssertCompilationSuccess(output);
+    }
+
+    [TestMethod]
+    public void Generator_HandlesImplicitPrivateMethods()
+    {
+        var compilation = CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            public static partial class Logs
+            {
+                [LogMethod(LogLevel.Info, "{value}")]
+                static partial void Method(Logger logger, int value);
+            }
+            """);
+        _ = RunGenerator(compilation, out var output, out var diagnostics);
+        AssertNoErrors(diagnostics, "Generator diagnostics");
+        AssertCompilationSuccess(output);
+    }
+
+    [TestMethod]
+    public void InterpolatedLogging_AcceptsNullLiteralAndNullableBoolean()
+    {
+        AssertCompilationSuccess(CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            public static class Calls
+            {
+                public static void Log(Logger logger, bool? flag)
+                {
+                    logger.Info($"{null} {flag}");
+                    logger.Info(null, "plain");
+                    logger.Info(null, $"value {1}");
+                }
+            }
+            """));
+    }
+
+    [TestMethod]
+    public void Builder_CanBeDisposedWithoutLogging()
+    {
+        AssertCompilationSuccess(CreateCompilation(
+            """
+            using XenoAtom.Logging;
+            public static class Calls
+            {
+                public static void Log(Logger logger)
+                {
+                    using var builder = new LogMessageBuilder(logger, LogLevel.Info);
+                    builder.AppendLiteral("abandoned");
+                }
+            }
+            """));
+    }
+
+    [TestMethod]
+    [DataRow("public static partial void Log<T>(Logger logger, T value);")]
+    [DataRow("public static partial void Log(Logger logger, ref int value);")]
+    [DataRow("public static partial void Log(Logger logger, in int value);")]
+    [DataRow("public static partial void Log(Logger logger, out int value);")]
+    public void Generator_RejectsUnsupportedSignatures(string signature)
+    {
+        var compilation = CreateCompilation(
+            $$"""
+            using XenoAtom.Logging;
+            public static partial class Logs
+            {
+                [LogMethod(LogLevel.Info, "{value}")]
+                {{signature}}
+            }
+            """);
+        _ = RunGenerator(compilation, out _, out var diagnostics);
+        AssertHasDiagnostic(diagnostics, "XLG0001");
+    }
+
     private static GeneratorDriver RunGenerator(
         CSharpCompilation compilation,
         out CSharpCompilation outputCompilation,
@@ -688,6 +1185,13 @@ public class LogMethodGeneratorTests
                 logMessage.MessageTemplate,
                 logMessage.Exception,
                 string.Join(' ', properties)));
+        }
+    }
+
+    private sealed class NullWriter : LogWriter
+    {
+        protected override void Log(LogMessage logMessage)
+        {
         }
     }
 

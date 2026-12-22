@@ -16,11 +16,12 @@ namespace XenoAtom.Logging;
 /// </para>
 /// <para>
 /// All methods do nothing if <see cref="IsEnabled"/> is <see langword="false"/>. Do not copy an instance.
+/// Dispose it if the message may not be logged in the end, to reuse its buffers.
 /// </para>
 /// </remarks>
 /// <example>
 /// <code>
-/// var builder = new LogMessageBuilder(logger, LogLevel.Info);
+/// using var builder = new LogMessageBuilder(logger, LogLevel.Info);
 /// if (builder.IsEnabled)
 /// {
 ///     builder.AppendLiteral("Devices:");
@@ -35,7 +36,7 @@ namespace XenoAtom.Logging;
 /// }
 /// </code>
 /// </example>
-public ref struct LogMessageBuilder
+public ref struct LogMessageBuilder : IDisposable
 {
     private LogMessageInternal? _message;
 
@@ -61,6 +62,22 @@ public ref struct LogMessageBuilder
     {
     }
 
+    /// <summary>
+    /// Starts a message that can contain markup.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="level">The level of the message.</param>
+    /// <param name="eventId">The event identifier associated with the message.</param>
+    /// <param name="attachment">An optional attachment associated with the message.</param>
+    /// <param name="messageTemplate">An optional constant that identifies messages of the same kind.</param>
+    /// <param name="isMarkup">
+    /// Indicates that literals contain markup tags. Tags in the values are then escaped in the text, and not in the properties.
+    /// </param>
+    public LogMessageBuilder(Logger logger, LogLevel level, LogEventId eventId, object? attachment, string? messageTemplate, bool isMarkup)
+        : this(logger, level, eventId, attachment, default, messageTemplate, isMarkup, textCapacity: 0)
+    {
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LogMessageBuilder(
         Logger logger,
@@ -78,8 +95,8 @@ public ref struct LogMessageBuilder
     }
 
     /// <summary>
-    /// Gets a value indicating whether the message is going to be logged: the level of the logger allows it, and the message is
-    /// not dropped by a full queue.
+    /// Gets a value indicating whether there is a message to build. There is none if the level of the logger does not allow it, if
+    /// the queue is full, or after a call to <see cref="Log"/> or <see cref="Dispose"/>.
     /// </summary>
     public readonly bool IsEnabled => _message is not null;
 
@@ -111,6 +128,7 @@ public ref struct LogMessageBuilder
     /// <param name="format">Ignored.</param>
     /// <param name="name">The name of the property that <see cref="LogManagerConfig.CaptureInterpolatedValues"/> creates.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [OverloadResolutionPriority(1)]
     public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
     {
         if (_message is { } message)
@@ -154,10 +172,16 @@ public ref struct LogMessageBuilder
     {
         if (_message is { } message)
         {
-            var start = message.AppendText(utf8Value, alignment);
+            var start = message.Text.Length;
+            var text = message.AppendText(utf8Value, alignment);
             if (message.CapturesValues)
             {
-                message.CaptureProperty(name, message.Text[start..].Trim(' '));
+                message.CaptureProperty(name, text);
+            }
+
+            if (message.IsMarkup)
+            {
+                message.EscapeMarkup(start);
             }
         }
     }
@@ -175,10 +199,29 @@ public ref struct LogMessageBuilder
         if (_message is { } message)
         {
             message.AppendText(value ? bool.TrueString : bool.FalseString, alignment);
-            if (message.CapturesValues && !string.IsNullOrEmpty(name))
+            if (message.CapturesValues && name is not null)
             {
                 message.PropertyList.Add(name, value);
             }
+        }
+    }
+
+    /// <summary>
+    /// Appends a nullable boolean, or nothing if it is <see langword="null"/>.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="alignment">The minimum width. The value is aligned to the left if it is negative.</param>
+    /// <param name="format">Ignored.</param>
+    /// <param name="name">The name used when capturing interpolated values.</param>
+    public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+    {
+        if (value.HasValue)
+        {
+            AppendFormatted(value.GetValueOrDefault(), alignment, format, name);
+        }
+        else
+        {
+            AppendFormatted((string?)null, alignment, format, name);
         }
     }
 
@@ -225,7 +268,23 @@ public ref struct LogMessageBuilder
     /// <param name="name">The name of the property.</param>
     /// <param name="value">The value.</param>
     /// <param name="alignment">The minimum width. The value is aligned to the left if it is negative.</param>
+    [OverloadResolutionPriority(1)]
     public readonly void AppendProperty(string name, string? value, int alignment = 0)
+    {
+        if (_message is { } message)
+        {
+            message.AppendText(value, alignment);
+            message.PropertyList.Add(name, value);
+        }
+    }
+
+    /// <summary>
+    /// Appends a character span and adds it as a property.
+    /// </summary>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="alignment">The minimum width. The value is aligned to the left if it is negative.</param>
+    public readonly void AppendProperty(string name, ReadOnlySpan<char> value, int alignment = 0)
     {
         if (_message is { } message)
         {
@@ -246,6 +305,24 @@ public ref struct LogMessageBuilder
         {
             message.AppendText(value ? bool.TrueString : bool.FalseString, alignment);
             message.PropertyList.Add(name, value);
+        }
+    }
+
+    /// <summary>
+    /// Appends a nullable boolean and adds it as a property.
+    /// </summary>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="alignment">The minimum width. The value is aligned to the left if it is negative.</param>
+    public readonly void AppendProperty(string name, bool? value, int alignment = 0)
+    {
+        if (value.HasValue)
+        {
+            AppendProperty(name, value.GetValueOrDefault(), alignment);
+        }
+        else
+        {
+            AppendProperty(name, (string?)null, alignment);
         }
     }
 
@@ -272,10 +349,21 @@ public ref struct LogMessageBuilder
         => _message?.AppendValue(value, alignment, format, name);
 
     /// <summary>
+    /// Appends a span-formattable object and adds it as a property, or adds null if it is <see langword="null"/>.
+    /// </summary>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="alignment">The minimum width. The value is aligned to the left if it is negative.</param>
+    /// <param name="format">The format of the text. The property uses the canonical format of its kind.</param>
+    public readonly void AppendProperty(string name, ISpanFormattable? value, int alignment = 0, string? format = null)
+        => _message?.AppendValue(value, alignment, format, name);
+
+    /// <summary>
     /// Adds a property that is not part of the text.
     /// </summary>
     /// <param name="name">The name of the property.</param>
     /// <param name="value">The value.</param>
+    [OverloadResolutionPriority(1)]
     public readonly void AddProperty(string name, string? value) => _message?.PropertyList.Add(name, value);
 
     /// <summary>
@@ -291,6 +379,13 @@ public ref struct LogMessageBuilder
     /// <param name="name">The name of the property.</param>
     /// <param name="value">The value.</param>
     public readonly void AddProperty(string name, bool value) => _message?.PropertyList.Add(name, value);
+
+    /// <summary>
+    /// Adds a nullable boolean property that is not part of the text.
+    /// </summary>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="value">The value.</param>
+    public readonly void AddProperty(string name, bool? value) => _message?.PropertyList.Add(name, value);
 
     /// <summary>
     /// Adds a property that is not part of the text.
@@ -309,6 +404,26 @@ public ref struct LogMessageBuilder
     public readonly void AddProperty<T>(string name, T? value) where T : unmanaged, ISpanFormattable => _message?.PropertyList.Add(name, value);
 
     /// <summary>
+    /// Adds a span-formattable object as a property, or adds null if it is <see langword="null"/>.
+    /// </summary>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="value">The value.</param>
+    public readonly void AddProperty(string name, ISpanFormattable? value)
+    {
+        if (_message is { } message)
+        {
+            if (value is null)
+            {
+                message.PropertyList.AddNull(name);
+            }
+            else
+            {
+                message.PropertyList.AddValue(name, value);
+            }
+        }
+    }
+
+    /// <summary>
     /// Adds copies of properties.
     /// </summary>
     /// <param name="properties">The properties to copy.</param>
@@ -323,6 +438,18 @@ public ref struct LogMessageBuilder
         {
             _message = null;
             message.Logger.Submit(message);
+        }
+    }
+
+    /// <summary>
+    /// Discards the message if it was not logged.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_message is { } message)
+        {
+            _message = null;
+            message.LoggingThread.ReturnMessage(message);
         }
     }
 }

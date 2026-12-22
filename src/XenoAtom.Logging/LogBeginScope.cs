@@ -17,11 +17,11 @@ public readonly struct LogBeginScope : IDisposable
     }
 
     /// <summary>
-    /// Ends the scope. Another call does nothing.
+    /// Ends the scope in the current asynchronous flow. Another call in this flow does nothing.
     /// </summary>
     public void Dispose()
     {
-        if (_node is { IsEnded: false } node)
+        if (_node is { } node)
         {
             LogScopeContext.Pop(node);
         }

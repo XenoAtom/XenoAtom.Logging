@@ -513,7 +513,7 @@ public class LogManagerLifecycleTests
 
         Assert.IsTrue(LogManager.Shutdown(TestTimeout).IsComplete);
         CollectionAssert.AreEqual(new[] { "first", "second 2" }, writer.Messages.ToArray());
-        Assert.AreEqual(4, errors.Count);
+        Assert.AreEqual(2, errors.Count);
         Assert.IsTrue(errors.All(static error => error is { Kind: LogErrorKind.Internal, Exception: NotSupportedException }));
     }
 

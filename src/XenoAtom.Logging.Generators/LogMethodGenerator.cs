@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace XenoAtom.Logging.Generators;
@@ -227,6 +228,13 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
 
         foreach (var parameterSymbol in methodSymbol.Parameters)
         {
+            if (parameterSymbol.Type.IsRefLikeType && !LogMethodUtilities.IsCharacterSpan(parameterSymbol.Type))
+            {
+                Report(diagnostics, LogMethodDiagnostics.InvalidMethodSignature, methodSymbol, methodSymbol.Name,
+                    "Only Span<char> and ReadOnlySpan<char> ref-like parameters are supported.");
+                return false;
+            }
+
             if (parameterSymbol.RefKind != RefKind.None || parameterSymbol.IsParams || parameterSymbol.HasExplicitDefaultValue)
             {
                 Report(
@@ -280,7 +288,7 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
         IParameterSymbol loggerParameter,
         IParameterSymbol? propertiesParameter)
     {
-        var result = new Dictionary<string, IParameterSymbol>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, IParameterSymbol>(StringComparer.Ordinal);
         foreach (var parameterSymbol in methodSymbol.Parameters)
         {
             if (SymbolEqualityComparer.Default.Equals(parameterSymbol, loggerParameter))
@@ -302,7 +310,7 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
     private static bool ValidateTemplateParameters(
         IMethodSymbol methodSymbol,
         IEnumerable<TemplateToken> tokens,
-        IReadOnlyDictionary<string, IParameterSymbol> templateParameters,
+        Dictionary<string, IParameterSymbol> templateParameters,
         ImmutableArray<Diagnostic>.Builder diagnostics)
     {
         foreach (var token in tokens)
@@ -314,6 +322,31 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
 
             if (!templateParameters.ContainsKey(token.Text))
             {
+                IParameterSymbol? match = null;
+                foreach (var parameter in methodSymbol.Parameters)
+                {
+                    if (!templateParameters.ContainsKey(parameter.Name) ||
+                        !string.Equals(parameter.Name, token.Text, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (match is not null)
+                    {
+                        Report(diagnostics, LogMethodDiagnostics.TemplateParseError, methodSymbol, methodSymbol.Name,
+                            $"Placeholder '{token.Text}' matches more than one parameter. Use its exact case.");
+                        return false;
+                    }
+
+                    match = parameter;
+                }
+
+                if (match is not null)
+                {
+                    templateParameters.Add(token.Text, match);
+                    continue;
+                }
+
                 Report(
                     diagnostics,
                     LogMethodDiagnostics.TemplateParameterNotFound,
@@ -425,6 +458,14 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
 
         AppendIndent(source, indent);
         var methodAccessibility = GetAccessibilityKeyword(methodSymbol.DeclaredAccessibility).Trim();
+        if (methodSymbol.DeclaredAccessibility == Accessibility.Private &&
+            methodSymbol.DeclaringSyntaxReferences[0].GetSyntax() is MethodDeclarationSyntax declaration &&
+            !declaration.Modifiers.Any(SyntaxKind.PrivateKeyword))
+        {
+            // An implicit-private partial definition must also omit accessibility on its implementation.
+            methodAccessibility = string.Empty;
+        }
+
         if (methodAccessibility.Length > 0)
         {
             source.Append(methodAccessibility).Append(' ');
@@ -461,17 +502,17 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
             : "default";
         var attachment = exceptionParameter is null ? "null" : LogMethodUtilities.EscapeIdentifier(exceptionParameter.Name);
         var capturedParameters = capturesParameters
-            ? GetCapturedParameters(methodSymbol, tokens, loggerParameter, exceptionParameter, propertiesParameter)
+            ? GetCapturedParameters(methodSymbol, tokens, templateParameters, loggerParameter, exceptionParameter, propertiesParameter)
             : [];
 
-        if (isMarkupMethod)
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var parameter in methodSymbol.Parameters)
         {
-            EmitMarkupMessage(source, indent, compilation, tokens, templateParameters, capturedParameters, propertiesParameter, loggerIdentifier, level, eventId, attachment);
+            names.Add(parameter.Name);
         }
-        else
-        {
-            EmitMessage(source, indent, compilation, tokens, templateParameters, capturedParameters, propertiesParameter, loggerIdentifier, level, eventId, attachment, messageTemplate);
-        }
+
+        EmitMessage(source, indent, compilation, tokens, templateParameters, capturedParameters, propertiesParameter, loggerIdentifier,
+            level, eventId, attachment, messageTemplate, isMarkupMethod, names);
 
         indent -= 4;
         AppendIndent(source, indent);
@@ -498,6 +539,7 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
     private static List<(IParameterSymbol Parameter, string Name)> GetCapturedParameters(
         IMethodSymbol methodSymbol,
         ImmutableArray<TemplateToken> tokens,
+        IReadOnlyDictionary<string, IParameterSymbol> templateParameters,
         params IParameterSymbol?[] excludedParameters)
     {
         var result = new List<(IParameterSymbol, string)>();
@@ -511,7 +553,7 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
             var name = parameter.Name;
             foreach (var token in tokens)
             {
-                if (token.IsPlaceholder && string.Equals(token.Text, name, StringComparison.OrdinalIgnoreCase))
+                if (token.IsPlaceholder && SymbolEqualityComparer.Default.Equals(templateParameters[token.Text], parameter))
                 {
                     name = token.Text;
                     break;
@@ -536,15 +578,33 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
         string level,
         string eventId,
         string attachment,
-        string messageTemplate)
+        string messageTemplate,
+        bool isMarkupMethod,
+        HashSet<string> names)
     {
-        const string builder = "__builder";
-        AppendLine(source, indent, $"var {builder} = new global::XenoAtom.Logging.LogMessageBuilder({loggerIdentifier}, {level}, {eventId}, {attachment}, {LogMethodUtilities.ToStringLiteral(messageTemplate)});");
+        var builder = GetUniqueName("__builder", names);
+        var template = isMarkupMethod ? "null" : LogMethodUtilities.ToStringLiteral(messageTemplate);
+        var markup = isMarkupMethod ? ", isMarkup: true" : string.Empty;
+        AppendLine(source, indent, $"using var {builder} = new global::XenoAtom.Logging.LogMessageBuilder({loggerIdentifier}, {level}, {eventId}, {attachment}, {template}{markup});");
         AppendLine(source, indent, $"if (!{builder}.IsEnabled)");
         AppendLine(source, indent, "{");
         AppendLine(source, indent + 4, "return;");
         AppendLine(source, indent, "}");
         source.AppendLine();
+
+        var expressions = new Dictionary<IParameterSymbol, string>(SymbolEqualityComparer.Default);
+        foreach (var token in tokens)
+        {
+            if (token.IsPlaceholder)
+            {
+                AddExpression(templateParameters[token.Text]);
+            }
+        }
+
+        foreach (var (parameter, _) in capturedParameters)
+        {
+            AddExpression(parameter);
+        }
 
         var remainingParameters = new List<(IParameterSymbol Parameter, string Name)>(capturedParameters);
         foreach (var token in tokens)
@@ -557,10 +617,14 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
 
             // The first use of a parameter in the text also adds the property
             var parameter = templateParameters[token.Text];
-            var value = BuildInterpolationExpression(compilation, parameter, LogMethodUtilities.EscapeIdentifier(parameter.Name));
+            var value = expressions[parameter];
             var alignment = token.Alignment is { } width ? $", alignment: {width.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
             var isFormattable = LogMethodUtilities.IsAllocationFriendlyType(parameter.Type, compilation) &&
-                                parameter.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Boolean);
+                                parameter.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Boolean) &&
+                                !LogMethodUtilities.IsCharacterSpan(parameter.Type) &&
+                                !(parameter.Type is INamedTypeSymbol { IsGenericType: true } nullable &&
+                                  nullable.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T &&
+                                  nullable.TypeArguments[0].SpecialType == SpecialType.System_Boolean);
             var format = isFormattable && !string.IsNullOrEmpty(token.Format) ? $", format: {LogMethodUtilities.ToStringLiteral(token.Format!)}" : string.Empty;
             var index = remainingParameters.FindIndex(captured => SymbolEqualityComparer.Default.Equals(captured.Parameter, parameter));
             if (index >= 0)
@@ -576,7 +640,7 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
 
         foreach (var (parameter, name) in remainingParameters)
         {
-            AppendLine(source, indent, $"{builder}.AddProperty({LogMethodUtilities.ToStringLiteral(name)}, {BuildInterpolationExpression(compilation, parameter, LogMethodUtilities.EscapeIdentifier(parameter.Name))});");
+            AppendLine(source, indent, $"{builder}.AddProperty({LogMethodUtilities.ToStringLiteral(name)}, {expressions[parameter]});");
         }
 
         if (propertiesParameter is not null)
@@ -585,98 +649,48 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
         }
 
         AppendLine(source, indent, $"{builder}.Log();");
-    }
 
-    private static void EmitMarkupMessage(
-        StringBuilder source,
-        int indent,
-        Compilation compilation,
-        ImmutableArray<TemplateToken> tokens,
-        IReadOnlyDictionary<string, IParameterSymbol> templateParameters,
-        List<(IParameterSymbol Parameter, string Name)> capturedParameters,
-        IParameterSymbol? propertiesParameter,
-        string loggerIdentifier,
-        string level,
-        string eventId,
-        string attachment)
-    {
-        const string properties = "__properties";
-        AppendLine(source, indent, $"var {properties} = new global::XenoAtom.Logging.LogProperties();");
-        AppendLine(source, indent, "try");
-        AppendLine(source, indent, "{");
-        foreach (var (parameter, name) in capturedParameters)
+        void AddExpression(IParameterSymbol parameter)
         {
-            AppendLine(source, indent + 4, $"{properties}.Add({LogMethodUtilities.ToStringLiteral(name)}, {BuildInterpolationExpression(compilation, parameter, LogMethodUtilities.EscapeIdentifier(parameter.Name))});");
-        }
-
-        if (propertiesParameter is not null)
-        {
-            AppendLine(source, indent + 4, $"{properties}.AddRange({LogMethodUtilities.EscapeIdentifier(propertiesParameter.Name)});");
-        }
-
-        // The interpolated string handler escapes the markup of the values
-        AppendLine(source, indent + 4, $"global::XenoAtom.Logging.LoggerMarkupExtensions.LogMarkup({loggerIdentifier}, {level}, {eventId}, {properties}, {attachment}, {BuildInterpolatedMessage(compilation, tokens, templateParameters)});");
-        AppendLine(source, indent, "}");
-        AppendLine(source, indent, "finally");
-        AppendLine(source, indent, "{");
-        AppendLine(source, indent + 4, $"{properties}.Dispose();");
-        AppendLine(source, indent, "}");
-    }
-
-    private static string BuildInterpolatedMessage(
-        Compilation compilation,
-        IEnumerable<TemplateToken> tokens,
-        IReadOnlyDictionary<string, IParameterSymbol> templateParameters)
-    {
-        var message = new StringBuilder();
-        message.Append('$');
-        message.Append('"');
-
-        foreach (var token in tokens)
-        {
-            if (!token.IsPlaceholder)
+            if (expressions.ContainsKey(parameter))
             {
-                message.Append(LogMethodUtilities.EscapeInterpolatedLiteral(token.Text));
-                continue;
+                return;
             }
 
-            var parameter = templateParameters[token.Text];
-            var parameterIdentifier = LogMethodUtilities.EscapeIdentifier(parameter.Name);
-            var expression = BuildInterpolationExpression(compilation, parameter, parameterIdentifier);
-            message.Append('{');
-            message.Append(expression);
-            if (token.Alignment.HasValue)
+            var identifier = LogMethodUtilities.EscapeIdentifier(parameter.Name);
+            if (LogMethodUtilities.IsAllocationFriendlyType(parameter.Type, compilation))
             {
-                message.Append(',');
-                message.Append(token.Alignment.Value.ToString(CultureInfo.InvariantCulture));
+                expressions.Add(parameter, identifier);
+                return;
             }
 
-            if (!string.IsNullOrEmpty(token.Format))
-            {
-                message.Append(':');
-                message.Append(token.Format);
-            }
-
-            message.Append('}');
+            // Unsupported values can allocate, but must be evaluated only once and must not throw into the caller.
+            var value = GetUniqueName("__value", names);
+            var error = GetUniqueName("__error", names);
+            var nullCheck = parameter.Type.IsReferenceType || parameter.NullableAnnotation == NullableAnnotation.Annotated
+                ? $"{identifier} is null ? null : "
+                : string.Empty;
+            AppendLine(source, indent, $"string? {value};");
+            AppendLine(source, indent, "try");
+            AppendLine(source, indent, "{");
+            AppendLine(source, indent + 4, $"{value} = {nullCheck}global::System.Convert.ToString({identifier}, global::System.Globalization.CultureInfo.InvariantCulture);");
+            AppendLine(source, indent, "}");
+            AppendLine(source, indent, $"catch (global::System.Exception {error})");
+            AppendLine(source, indent, "{");
+            AppendLine(source, indent + 4, $"{value} = \"<format error: \" + {error}.GetType().Name + \">\";");
+            AppendLine(source, indent, "}");
+            expressions.Add(parameter, value);
         }
-
-        message.Append('"');
-        return message.ToString();
     }
 
-    private static string BuildInterpolationExpression(Compilation compilation, IParameterSymbol parameter, string identifier)
+    private static string GetUniqueName(string name, HashSet<string> names)
     {
-        if (LogMethodUtilities.IsAllocationFriendlyType(parameter.Type, compilation))
+        while (!names.Add(name))
         {
-            return identifier;
+            name += "_";
         }
 
-        if (parameter.Type.IsReferenceType || parameter.NullableAnnotation == NullableAnnotation.Annotated)
-        {
-            return $"({identifier} is null ? null : {identifier}.ToString())";
-        }
-
-        return $"global::System.Convert.ToString({identifier}, global::System.Globalization.CultureInfo.InvariantCulture)";
+        return name;
     }
 
     private static string BuildParameterList(IMethodSymbol methodSymbol)
@@ -688,6 +702,16 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
             if (index > 0)
             {
                 builder.Append(", ");
+            }
+
+            if (index == 0 && methodSymbol.IsExtensionMethod)
+            {
+                builder.Append("this ");
+            }
+
+            if (parameterSymbol.ScopedKind == ScopedKind.ScopedValue)
+            {
+                builder.Append("scoped ");
             }
 
             builder.Append(LogMethodUtilities.FormatType(parameterSymbol.Type));
@@ -774,18 +798,21 @@ public sealed class LogMethodGenerator : IIncrementalGenerator
 
     private static string CreateHintName(IMethodSymbol methodSymbol)
     {
-        var fullyQualifiedName = methodSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var sanitized = fullyQualifiedName
-            .Replace("global::", string.Empty)
-            .Replace('<', '_')
-            .Replace('>', '_')
-            .Replace(':', '_')
-            .Replace('.', '_')
-            .Replace('(', '_')
-            .Replace(')', '_')
-            .Replace(',', '_')
-            .Replace(' ', '_');
-        return $"{sanitized}.LogMethod.g.cs";
+        // Overloads, and names that only differ by case, need different files. The hash of the signature keeps the name short, as it
+        // can become the name of a file.
+        var hash = 14695981039346656037UL;
+        foreach (var character in methodSymbol.GetDocumentationCommentId()!)
+        {
+            hash = unchecked((hash ^ character) * 1099511628211UL);
+        }
+
+        var name = new StringBuilder();
+        foreach (var character in $"{methodSymbol.ContainingType.Name}_{methodSymbol.Name}")
+        {
+            name.Append(char.IsLetterOrDigit(character) ? character : '_');
+        }
+
+        return $"{name}_{hash.ToString("x16", CultureInfo.InvariantCulture)}.LogMethod.g.cs";
     }
 
     private static void Report(

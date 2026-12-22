@@ -131,8 +131,9 @@ internal sealed class LogMessageInternal
         _thread = thread.Thread;
         Logger = logger;
         Level = level;
-        Timestamp = processor.GetUtcNow();
-        MonotonicTime = processor.IncludesMonotonicTime ? processor.GetMonotonicTime() : null;
+        processor.ReadClock(out var timestamp, out var monotonicTime);
+        Timestamp = timestamp;
+        MonotonicTime = monotonicTime;
         CapturesValues = processor.CapturesValues;
         SequenceId = sequenceId;
         Scope = LogScopeContext.Current;
@@ -256,7 +257,12 @@ internal sealed class LogMessageInternal
     {
         if (value.Length > _textBuffer!.Length - _textLength)
         {
+            var aliasesText = _textBuffer.AsSpan().Overlaps(value, out var offset);
             EnsureTextCapacity(checked(_textLength + value.Length));
+            if (aliasesText)
+            {
+                value = _textBuffer.AsSpan(offset, value.Length);
+            }
         }
 
         value.CopyTo(_textBuffer.AsSpan(_textLength));
@@ -272,23 +278,29 @@ internal sealed class LogMessageInternal
         {
             AlignText(start, alignment);
         }
+
+        if (IsMarkup)
+        {
+            EscapeMarkup(start);
+        }
     }
 
     /// <summary>
     /// Appends a UTF-8 text.
     /// </summary>
-    /// <returns>The offset of the appended text.</returns>
-    public int AppendText(ReadOnlySpan<byte> utf8Value, int alignment)
+    /// <returns>The decoded text, without alignment padding.</returns>
+    public ReadOnlySpan<char> AppendText(ReadOnlySpan<byte> utf8Value, int alignment)
     {
         var start = _textLength;
         EnsureTextCapacity(checked(start + Encoding.UTF8.GetCharCount(utf8Value)));
-        _textLength += Encoding.UTF8.GetChars(utf8Value, _textBuffer.AsSpan(start));
+        var length = Encoding.UTF8.GetChars(utf8Value, _textBuffer.AsSpan(start));
+        _textLength += length;
         if (alignment != 0)
         {
             AlignText(start, alignment);
         }
 
-        return start;
+        return _textBuffer.AsSpan(alignment > 0 ? _textLength - length : start, length);
     }
 
     /// <summary>
@@ -299,7 +311,7 @@ internal sealed class LogMessageInternal
         if (value is null)
         {
             AlignText(_textLength, alignment);
-            if (!string.IsNullOrEmpty(propertyName))
+            if (propertyName is not null)
             {
                 _properties.AddNull(propertyName);
             }
@@ -309,9 +321,9 @@ internal sealed class LogMessageInternal
 
         var start = _textLength;
         var isFormatted = FormatValue(value, format);
-        if (!string.IsNullOrEmpty(propertyName))
+        if (propertyName is not null)
         {
-            var kind = LogPropertyKinds.Of<T>();
+            var kind = LogPropertyKinds.Of(value);
             if (isFormatted && string.IsNullOrEmpty(format) && LogPropertyKinds.GetFormat(kind) is null)
             {
                 // The property has the same text
@@ -326,6 +338,11 @@ internal sealed class LogMessageInternal
         if (alignment != 0)
         {
             AlignText(start, alignment);
+        }
+
+        if (IsMarkup)
+        {
+            EscapeMarkup(start);
         }
     }
 
@@ -343,7 +360,7 @@ internal sealed class LogMessageInternal
 
     public void CaptureProperty(string? name, string? value)
     {
-        if (!string.IsNullOrEmpty(name))
+        if (name is not null)
         {
             _properties.Add(name, value);
         }
@@ -351,7 +368,7 @@ internal sealed class LogMessageInternal
 
     public void CaptureProperty(string? name, ReadOnlySpan<char> value)
     {
-        if (!string.IsNullOrEmpty(name))
+        if (name is not null)
         {
             _properties.Add(name, value);
         }
@@ -420,6 +437,33 @@ internal sealed class LogMessageInternal
         }
 
         _textLength += padding;
+    }
+
+    /// <summary>
+    /// Escapes a value of a markup message, once it is captured as a property.
+    /// </summary>
+    public void EscapeMarkup(int start)
+    {
+        var text = Text[start..];
+        var extra = text.Count('[') + text.Count(']');
+        if (extra == 0)
+        {
+            return;
+        }
+
+        EnsureTextCapacity(checked(_textLength + extra));
+        var target = _textLength + extra;
+        for (var index = _textLength - 1; index >= start; index--)
+        {
+            var character = _textBuffer![index];
+            _textBuffer[--target] = character;
+            if (character is '[' or ']')
+            {
+                _textBuffer[--target] = character;
+            }
+        }
+
+        _textLength += extra;
     }
 
     private void EnsureTextCapacity(int requiredLength)

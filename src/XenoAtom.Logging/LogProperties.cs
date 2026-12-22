@@ -74,9 +74,17 @@ public struct LogProperties : IEnumerable, IDisposable
         => Add(item.Name, item.Value);
 
     /// <summary>
+    /// Adds a named nullable boolean.
+    /// </summary>
+    /// <param name="item">The name and the value.</param>
+    public void Add((string Name, bool? Value) item)
+        => Add(item.Name, item.Value);
+
+    /// <summary>
     /// Adds a named string.
     /// </summary>
     /// <param name="item">The name and the value.</param>
+    [OverloadResolutionPriority(1)]
     public void Add((string Name, string? Value) item)
         => Add(item.Name, item.Value);
 
@@ -124,10 +132,28 @@ public struct LogProperties : IEnumerable, IDisposable
         => AddText(name, value ? bool.TrueString : bool.FalseString, LogPropertyKind.Boolean);
 
     /// <summary>
+    /// Adds a named nullable boolean.
+    /// </summary>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="value">The value.</param>
+    public void Add(string name, bool? value)
+    {
+        if (value.HasValue)
+        {
+            Add(name, value.GetValueOrDefault());
+        }
+        else
+        {
+            AddNull(name);
+        }
+    }
+
+    /// <summary>
     /// Adds a named string.
     /// </summary>
     /// <param name="name">The name of the property.</param>
     /// <param name="value">The value.</param>
+    [OverloadResolutionPriority(1)]
     public void Add(string name, string? value)
     {
         if (value is null)
@@ -192,7 +218,12 @@ public struct LogProperties : IEnumerable, IDisposable
             return;
         }
 
+        var buffer = _buffer;
         EnsureCapacity(checked(_byteCount + payload.Length), _byteCount);
+        if (!ReferenceEquals(buffer, _buffer) && buffer.AsSpan().Overlaps(payload, out var offset))
+        {
+            payload = _buffer.AsSpan(offset, payload.Length);
+        }
         payload.CopyTo(_buffer.AsSpan(_byteCount));
         _byteCount += payload.Length;
         _count += properties.Count;
@@ -237,7 +268,9 @@ public struct LogProperties : IEnumerable, IDisposable
 
     internal void AddText(ReadOnlySpan<char> name, ReadOnlySpan<char> value, LogPropertyKind kind)
     {
+        var buffer = _buffer;
         var valueStart = BeginEntry(name, value.Length);
+        value = RebaseAfterGrowth(value, buffer);
         value.CopyTo(GetValueSpan(valueStart));
         EndEntry(name.Length, value.Length, kind);
     }
@@ -258,8 +291,10 @@ public struct LogProperties : IEnumerable, IDisposable
     internal void AddValue<T>(ReadOnlySpan<char> name, [DisallowNull] T value) where T : ISpanFormattable?
     {
         // The value is formatted in place
-        var kind = LogPropertyKinds.Of<T>();
+        var kind = LogPropertyKinds.Of(value);
+        var buffer = _buffer;
         var valueStart = BeginEntry(name, valueLength: 32);
+        name = RebaseAfterGrowth(name, buffer);
         int length;
         try
         {
@@ -271,7 +306,9 @@ public struct LogProperties : IEnumerable, IDisposable
                     throw new FormatException("The formatted value is too long.");
                 }
 
+                buffer = _buffer;
                 EnsureCapacity(_buffer!.Length * 2, valueStart);
+                name = RebaseAfterGrowth(name, buffer);
             }
 
             if ((uint)length > (uint)GetValueSpan(valueStart).Length)
@@ -297,9 +334,19 @@ public struct LogProperties : IEnumerable, IDisposable
     {
         var nameStart = _byteCount + LogPropertiesEncoding.HeaderSize;
         var valueStart = checked(nameStart + (name.Length * sizeof(char)));
+        var buffer = _buffer;
         EnsureCapacity(checked(valueStart + (valueLength * sizeof(char))), _byteCount);
+        name = RebaseAfterGrowth(name, buffer);
         MemoryMarshal.AsBytes(name).CopyTo(_buffer.AsSpan(nameStart));
         return valueStart;
+    }
+
+    private readonly ReadOnlySpan<char> RebaseAfterGrowth(ReadOnlySpan<char> value, byte[]? previousBuffer)
+    {
+        // A caller can append a value read from this list. Growth already copied it; never read the returned array.
+        return !ReferenceEquals(previousBuffer, _buffer) && previousBuffer.AsSpan().Overlaps(MemoryMarshal.AsBytes(value), out var offset)
+            ? MemoryMarshal.Cast<byte, char>(_buffer.AsSpan(offset, value.Length * sizeof(char)))
+            : value;
     }
 
     private void EndEntry(int nameLength, int valueLength, LogPropertyKind kind)

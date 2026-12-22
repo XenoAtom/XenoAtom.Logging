@@ -77,6 +77,7 @@ foreach (var logType in logTypes) {
     ("ReadOnlySpan<char>", "a span of chars"),
     ("ReadOnlySpan<byte>", "a span of UTF-8 bytes"),
     ("bool", "a boolean"),
+    ("bool?", "a nullable boolean"),
     ("T", "a value"),
     ("T?", "a nullable value"),
     ("ISpanFormattable?", "an object that formats itself without allocating a string") }) {
@@ -87,6 +88,9 @@ foreach (var logType in logTypes) {
         /// Appends <#= summary #> to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+<# if (type == "string?") { #>
+        [OverloadResolutionPriority(1)]
+<# } #>
         public readonly void AppendFormatted<#= isGeneric ? "<T>" : "" #>(<#= type #> value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)<#= isGeneric ? " where T : unmanaged, ISpanFormattable" : "" #>
             => Builder.AppendFormatted(value, alignment, format, name);
 <# } #>

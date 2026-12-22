@@ -116,6 +116,7 @@ partial class Logger
         /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [OverloadResolutionPriority(1)]
         public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
@@ -138,6 +139,13 @@ partial class Logger
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
@@ -267,6 +275,7 @@ partial class Logger
         /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [OverloadResolutionPriority(1)]
         public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
@@ -289,6 +298,13 @@ partial class Logger
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
@@ -418,6 +434,7 @@ partial class Logger
         /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [OverloadResolutionPriority(1)]
         public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
@@ -440,6 +457,13 @@ partial class Logger
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
@@ -569,6 +593,7 @@ partial class Logger
         /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [OverloadResolutionPriority(1)]
         public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
@@ -591,6 +616,13 @@ partial class Logger
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
@@ -720,6 +752,7 @@ partial class Logger
         /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [OverloadResolutionPriority(1)]
         public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
@@ -742,6 +775,13 @@ partial class Logger
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
@@ -871,6 +911,7 @@ partial class Logger
         /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [OverloadResolutionPriority(1)]
         public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
@@ -893,6 +934,13 @@ partial class Logger
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>
@@ -1022,6 +1070,7 @@ partial class Logger
         /// Appends a string to the interpolated log message.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [OverloadResolutionPriority(1)]
         public readonly void AppendFormatted(string? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
@@ -1044,6 +1093,13 @@ partial class Logger
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendFormatted(bool value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
+            => Builder.AppendFormatted(value, alignment, format, name);
+
+        /// <summary>
+        /// Appends a nullable boolean to the interpolated log message.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void AppendFormatted(bool? value, int alignment = 0, string? format = null, [CallerArgumentExpression(nameof(value))] string? name = null)
             => Builder.AppendFormatted(value, alignment, format, name);
 
         /// <summary>

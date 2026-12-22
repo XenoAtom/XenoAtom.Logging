@@ -45,35 +45,41 @@ internal abstract class LogMessageProcessor
     /// </summary>
     public abstract long DroppedCount { get; }
 
-    public DateTimeOffset GetUtcNow() => _customTimeProvider is null ? DateTimeOffset.UtcNow : GetCustomUtcNow(_customTimeProvider);
-
-    public TimeSpan GetMonotonicTime()
-        => _customTimeProvider is null ? Stopwatch.GetElapsedTime(0) : GetCustomMonotonicTime(_customTimeProvider);
-
-    // A log call must not throw because of the clock of the application
-    private DateTimeOffset GetCustomUtcNow(TimeProvider timeProvider)
+    /// <summary>
+    /// Gets the time of a message.
+    /// </summary>
+    public void ReadClock(out DateTimeOffset timestamp, out TimeSpan? monotonicTime)
     {
-        try
+        if (_customTimeProvider is null)
         {
-            return timeProvider.GetUtcNow();
+            timestamp = DateTimeOffset.UtcNow;
+            monotonicTime = IncludesMonotonicTime ? Stopwatch.GetElapsedTime(0) : null;
         }
-        catch (Exception exception)
+        else
         {
-            Errors.Report(null, LogErrorKind.Internal, exception);
-            return DateTimeOffset.UtcNow;
+            ReadCustomClock(_customTimeProvider, out timestamp, out monotonicTime);
         }
     }
 
-    private TimeSpan GetCustomMonotonicTime(TimeProvider timeProvider)
+    public DateTimeOffset GetUtcNow()
+    {
+        ReadClock(out var timestamp, out _);
+        return timestamp;
+    }
+
+    private void ReadCustomClock(TimeProvider timeProvider, out DateTimeOffset timestamp, out TimeSpan? monotonicTime)
     {
         try
         {
-            return timeProvider.GetElapsedTime(0);
+            timestamp = timeProvider.GetUtcNow();
+            monotonicTime = IncludesMonotonicTime ? timeProvider.GetElapsedTime(0) : null;
         }
         catch (Exception exception)
         {
+            // A log call must not throw because of the clock of the application
+            timestamp = DateTimeOffset.UtcNow;
+            monotonicTime = null;
             Errors.Report(null, LogErrorKind.Internal, exception);
-            return Stopwatch.GetElapsedTime(0);
         }
     }
 

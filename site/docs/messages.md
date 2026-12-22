@@ -26,7 +26,8 @@ logger.Log(isRetry ? LogLevel.Warn : LogLevel.Info, $"Connecting to {host}");
 The values of an interpolated string are formatted directly into the message, with the invariant culture. When the level is
 disabled, the values are not even evaluated. A value can be a string, a boolean, a span of characters or of UTF-8 bytes, any
 unmanaged type that implements `ISpanFormattable` (numbers, dates, enums, `Guid`...) or an object that implements it, such as
-`IPAddress`. A value that fails to format is replaced by `<format error: ...>`: a log call never throws because of it.
+`IPAddress`. All of them can be null. A value that fails to format is replaced by `<format error: ...>`: a log call never throws
+because of it.
 
 ## Properties
 
@@ -81,7 +82,8 @@ foreach (var property in logMessage.Properties)
 A scope adds properties to all messages that are logged until its end, in the same asynchronous flow:
 
 ```csharp
-using (logger.BeginScope(new LogProperties { ("traceId", "abc-123") }))
+using var scopeProperties = new LogProperties { ("traceId", "abc-123") };
+using (logger.BeginScope(scopeProperties))
 {
     logger.Info("Loading account");
     await LoadAsync(); // Messages of this method and of the tasks it starts are in the scope
@@ -89,14 +91,14 @@ using (logger.BeginScope(new LogProperties { ("traceId", "abc-123") }))
 ```
 
 A scope has its own copy of the properties, which never changes. If a scope ends before one that was started inside it, its
-properties stay visible until the inner scope ends.
+properties stay visible until the inner scope ends. A task that was started in a scope stays in it, even after the scope ends.
 
 ## Build a message piece by piece
 
 `LogMessageBuilder` builds a message with loops and conditions, without any intermediate string:
 
 ```csharp
-var builder = new LogMessageBuilder(logger, LogLevel.Info);
+using var builder = new LogMessageBuilder(logger, LogLevel.Info);
 if (builder.IsEnabled)
 {
     builder.AppendLiteral("Devices:");
@@ -111,7 +113,10 @@ if (builder.IsEnabled)
 }
 ```
 
-`AppendFormatted` appends a value to the text, `AddProperty` adds a property, and `AppendProperty` does both.
+`AppendFormatted` appends a value to the text, `AddProperty` adds a property, and `AppendProperty` does both. A builder that is
+disposed without a call to `Log()` discards its message. Do not copy a builder.
+
+With the constructor that has an `isMarkup` parameter, literals can contain markup tags, and tags in the values are escaped.
 
 ## Order and time of messages
 

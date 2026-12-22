@@ -2,6 +2,7 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using XenoAtom.Logging.Writers;
 
 namespace XenoAtom.Logging.Tests;
@@ -257,7 +258,24 @@ public class AsyncLogWriterTests
         LogManager.Shutdown();
         var records = memory.ToArray();
 
-        for (var iteration = 0; iteration < 1000; iteration++)
+        // A thread per lane, because the iterations wait for tasks of the thread pool
+        var failures = new ConcurrentQueue<Exception>();
+        var lanes = Enumerable.Range(0, 4).Select(_ => new Thread(() =>
+        {
+            try
+            {
+                for (var iteration = 0; iteration < 250; iteration++) RunIteration(iteration);
+            }
+            catch (Exception exception)
+            {
+                failures.Enqueue(exception);
+            }
+        })).ToArray();
+        foreach (var lane in lanes) lane.Start();
+        foreach (var lane in lanes) lane.Join();
+        Assert.IsTrue(failures.IsEmpty, failures.FirstOrDefault()?.ToString());
+
+        void RunIteration(int iteration)
         {
             var inner = new CountingWriter();
             using var writer = new AsyncLogWriter(inner, new AsyncLogWriterOptions

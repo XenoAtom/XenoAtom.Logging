@@ -100,84 +100,22 @@ internal static class LogMethodUtilities
             namedType.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
         {
             var underlyingType = namedType.TypeArguments[0];
-            return IsUnmanagedSpanFormattable(underlyingType, compilation);
+            return underlyingType.SpecialType == SpecialType.System_Boolean || IsAllocationFriendlySpanFormattable(underlyingType, compilation);
         }
 
-        return IsUnmanagedSpanFormattable(typeSymbol, compilation);
+        return IsCharacterSpan(typeSymbol) || IsAllocationFriendlySpanFormattable(typeSymbol, compilation);
     }
+
+    public static bool IsCharacterSpan(ITypeSymbol typeSymbol)
+        => typeSymbol is INamedTypeSymbol { IsGenericType: true } namedType &&
+           namedType.TypeArguments[0].SpecialType == SpecialType.System_Char &&
+           namedType.ContainingNamespace.ToDisplayString() == "System" &&
+           namedType.Name is "ReadOnlySpan" or "Span";
 
     public static string EscapeIdentifier(string identifier)
         => SyntaxFacts.GetKeywordKind(identifier) != SyntaxKind.None ? $"@{identifier}" : identifier;
 
-    public static string EscapeInterpolatedLiteral(string text)
-    {
-        var builder = new StringBuilder(text.Length);
-        foreach (var character in text)
-        {
-            switch (character)
-            {
-                case '{':
-                    builder.Append("{{");
-                    break;
-                case '}':
-                    builder.Append("}}");
-                    break;
-                case '"':
-                    builder.Append("\\\"");
-                    break;
-                case '\\':
-                    builder.Append("\\\\");
-                    break;
-                case '\r':
-                    builder.Append("\\r");
-                    break;
-                case '\n':
-                    builder.Append("\\n");
-                    break;
-                case '\t':
-                    builder.Append("\\t");
-                    break;
-                default:
-                    builder.Append(character);
-                    break;
-            }
-        }
-
-        return builder.ToString();
-    }
-
-    public static string ToStringLiteral(string text)
-    {
-        var builder = new StringBuilder(text.Length + 2);
-        builder.Append('"');
-        foreach (var character in text)
-        {
-            switch (character)
-            {
-                case '"':
-                    builder.Append("\\\"");
-                    break;
-                case '\\':
-                    builder.Append("\\\\");
-                    break;
-                case '\r':
-                    builder.Append("\\r");
-                    break;
-                case '\n':
-                    builder.Append("\\n");
-                    break;
-                case '\t':
-                    builder.Append("\\t");
-                    break;
-                default:
-                    builder.Append(character);
-                    break;
-            }
-        }
-
-        builder.Append('"');
-        return builder.ToString();
-    }
+    public static string ToStringLiteral(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
 
     public static string? GetLogMethodName(int logLevelValue)
     {
@@ -300,7 +238,7 @@ internal static class LogMethodUtilities
         out string? format,
         out string error)
     {
-        var text = placeholderText.AsSpan().Trim();
+        var text = placeholderText.AsSpan().TrimStart();
         if (text.IsEmpty)
         {
             name = string.Empty;
@@ -366,9 +304,9 @@ internal static class LogMethodUtilities
         return true;
     }
 
-    private static bool IsUnmanagedSpanFormattable(ITypeSymbol typeSymbol, Compilation compilation)
+    private static bool IsAllocationFriendlySpanFormattable(ITypeSymbol typeSymbol, Compilation compilation)
     {
-        if (!typeSymbol.IsValueType || !typeSymbol.IsUnmanagedType)
+        if (!typeSymbol.IsReferenceType && (!typeSymbol.IsValueType || !typeSymbol.IsUnmanagedType))
         {
             return false;
         }
@@ -377,6 +315,11 @@ internal static class LogMethodUtilities
         if (spanFormattable is null)
         {
             return false;
+        }
+
+        if (SymbolEqualityComparer.Default.Equals(typeSymbol, spanFormattable))
+        {
+            return true;
         }
 
         foreach (var item in typeSymbol.AllInterfaces)

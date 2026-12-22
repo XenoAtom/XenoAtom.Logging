@@ -50,6 +50,22 @@ public class LogMessageBuilderTests
     }
 
     [TestMethod]
+    public void Builder_KeepsUnnamedPropertiesForEveryValueKind()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        using var builder = new LogMessageBuilder(logger, LogLevel.Info);
+        builder.AppendProperty("", 42);
+        builder.AppendProperty("", (int?)null);
+        builder.AppendProperty("", true);
+        builder.AppendProperty("", "text");
+        builder.AppendProperty("", (ISpanFormattable)1.5);
+        builder.Log();
+        Assert.AreEqual("=42:Integer =null:Null =True:Boolean =text:Text =1.5:FloatingPoint", writer.Messages.Single().Properties);
+        Assert.IsFalse(builder.IsEnabled);
+    }
+
+    [TestMethod]
     public void Builder_DoesNothing_WhenLevelIsDisabled()
     {
         var writer = new CaptureWriter();
@@ -120,6 +136,49 @@ public class LogMessageBuilderTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(12)]
+    [DataRow(-12)]
+    public void CapturedUtf8_PreservesWhitespace(int alignment)
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.CaptureInterpolatedValues = true);
+        var builder = new LogMessageBuilder(logger, LogLevel.Info);
+        builder.AppendFormatted(" é "u8, alignment, name: "value");
+        builder.Log();
+
+        Assert.AreEqual("value= é :Text", writer.Messages.Single().Properties);
+        Assert.AreEqual(alignment > 0 ? " é ".PadLeft(alignment) : " é ".PadRight(-alignment), writer.Messages[0].Text);
+    }
+
+    [TestMethod]
+    public async Task DisposingInheritedScope_DoesNotEndParentScope()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        using var properties = new LogProperties { ("outer", 1) };
+        var scope = logger.BeginScope(properties);
+        try
+        {
+            await Task.Run(() =>
+            {
+                scope.Dispose();
+                logger.Info("child");
+            });
+            logger.Info("parent");
+        }
+        finally
+        {
+            scope.Dispose();
+        }
+        logger.Info("after");
+
+        CollectionAssert.AreEqual(
+            new[] { "child|", "parent|outer=1:Integer", "after|" },
+            writer.Messages.Select(static x => $"{x.Text}|{x.Scopes}").ToArray());
+    }
+
+    [TestMethod]
     public void FailingValues_DoNotMakeLogCallsThrow()
     {
         var writer = new CaptureWriter();
@@ -130,6 +189,97 @@ public class LogMessageBuilderTests
 
         Assert.AreEqual("[<format error: InvalidOperationException>] [<format error: FormatException>] [1]", writer.Messages[0].Text);
         Assert.AreEqual("bad=<format error: InvalidOperationException>:Text good=1:Integer", writer.Messages[0].Properties);
+    }
+
+    [TestMethod]
+    public void CapturedInterfaceValues_KeepTheirRuntimeKind()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.CaptureInterpolatedValues = true);
+        ISpanFormattable number = 42;
+        ISpanFormattable date = new DateOnly(2026, 12, 22);
+        logger.Info($"{number:X} {date:yyyy}");
+        Assert.AreEqual("2A 2026", writer.Messages.Single().Text);
+        Assert.AreEqual("number=42:Integer date=2026-12-22:Date", writer.Messages[0].Properties);
+    }
+
+    [TestMethod]
+    public void Builder_DisposeReturnsMessageExactlyOnce()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        var thread = LogThreadState.Current;
+        var expected = thread.RentMessage();
+        thread.ReturnMessage(expected);
+
+        var builder = new LogMessageBuilder(logger, LogLevel.Info);
+        builder.AppendLiteral("abandoned");
+        builder.Dispose();
+        builder.Dispose();
+        builder.Log();
+        Assert.IsFalse(builder.IsEnabled);
+        Assert.IsEmpty(writer.Messages);
+
+        var first = thread.RentMessage();
+        var second = thread.RentMessage();
+        try
+        {
+            Assert.AreSame(expected, first);
+            Assert.AreNotSame(first, second);
+            Assert.AreEqual(0, first.Text.Length);
+        }
+        finally
+        {
+            thread.ReturnMessage(first);
+            thread.ReturnMessage(second);
+        }
+    }
+
+    [TestMethod]
+    public void Builder_GrowsTextAndPropertiesWithoutLosingPrefixes()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.CaptureInterpolatedValues = true);
+        var large = new string('x', 8192);
+        using var builder = new LogMessageBuilder(logger, LogLevel.Info);
+        builder.AppendLiteral("prefix:");
+        builder.AppendFormatted(new LargeValue(), name: "large");
+        builder.AppendProperty("tail", 123);
+        builder.Log();
+        Assert.AreEqual("prefix:" + large + "123", writer.Messages.Single().Text);
+        Assert.AreEqual("large=" + large + ":Text tail=123:Integer", writer.Messages[0].Properties);
+    }
+
+    [TestMethod]
+    public void TextGrowth_DoesNotReadAnAliasedReturnedBuffer()
+    {
+        var logger = Start(new NullWriter());
+        var message = logger.TryCreateMessage(LogLevel.Info, default, null, default, null, false, 8192)!;
+        try
+        {
+            var text = new string('a', 5000);
+            message.AppendText(text);
+            using var listener = new ReturnedBufferPoisoner<char>(8192, '\uFFFF');
+            message.AppendText(message.Text);
+            Assert.IsTrue(listener.Poisoned);
+            Assert.AreEqual(text + text, message.Text.ToString());
+        }
+        finally
+        {
+            message.LoggingThread.ReturnMessage(message);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
+    public void InvalidFormattedLengths_AreContained(int length)
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.CaptureInterpolatedValues = true);
+        logger.Info($"[{new InvalidLengthValue(length)}]");
+        Assert.AreEqual("[<format error: FormatException>]", writer.Messages.Single().Text);
+        StringAssert.Contains(writer.Messages[0].Properties, "<format error: FormatException>:Text");
     }
 
     [TestMethod]
@@ -147,15 +297,40 @@ public class LogMessageBuilderTests
     }
 
     [TestMethod]
-    public void LogCalls_DoNotAllocate()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FailingClock_DoesNotLoseMessageOrThrow(bool failTimestamp)
     {
-        var logger = Start(new NullWriter());
+        var writer = new CaptureWriter();
+        var errors = new List<LogError>();
+        var logger = Start(writer, config =>
+        {
+            config.TimeProvider = new FailingTimeProvider(failTimestamp);
+            config.IncludeMonotonicTime = true;
+            config.ErrorHandler = errors.Add;
+        });
+        logger.Info($"value {42}");
+        Assert.AreEqual("value 42", writer.Messages.Single().Text);
+        Assert.IsNull(writer.Messages[0].MonotonicTime);
+        Assert.HasCount(1, errors);
+        Assert.AreEqual(LogErrorKind.Internal, errors[0].Kind);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void LogCalls_DoNotAllocate(bool captureValues)
+    {
+        var logger = Start(new NullWriter(), config => config.CaptureInterpolatedValues = captureValues);
+        using var scopeProperties = new LogProperties { ("scope", 1) };
+        using var scope = logger.BeginScope(scopeProperties);
         var date = new DateTime(2026, 12, 22);
         var values = new (string Name, Action Log)[]
         {
             ("text", () => logger.Info("text")),
             ("interpolated", () => logger.Info($"values {1} {2.5} {"text"} {true} {date:O}")),
             ("enum", () => logger.Info($"value {DayOfWeek.Friday}")),
+            ("nullable boolean", () => logger.Info($"value {(bool?)true} {(bool?)null}")),
             ("properties", () =>
             {
                 using var properties = new LogProperties { ("id", 1), ("day", DayOfWeek.Friday), ("name", "Ada"), ("date", date) };
@@ -166,6 +341,13 @@ public class LogMessageBuilderTests
                 var builder = new LogMessageBuilder(logger, LogLevel.Info);
                 builder.AppendProperty("id", 42);
                 builder.AddProperty("ratio", 0.5);
+                builder.Log();
+            }),
+            ("captured markup", () =>
+            {
+                using var builder = new LogMessageBuilder(logger, LogLevel.Info, default, null, null, isMarkup: true);
+                builder.AppendProperty("id", 42);
+                builder.AppendProperty("name", "[a]");
                 builder.Log();
             }),
         };
@@ -219,7 +401,7 @@ public class LogMessageBuilderTests
         await child;
 
         CollectionAssert.AreEquivalent(
-            new[] { "parent|outer=1:Integer", "parent after outer|", "child|outer=1:Integer|inner=2:Integer", "child after inner|" },
+            new[] { "parent|outer=1:Integer", "parent after outer|", "child|outer=1:Integer|inner=2:Integer", "child after inner|outer=1:Integer" },
             writer.Messages.Select(static x => $"{x.Text}|{x.Scopes}").ToArray());
     }
 
@@ -238,6 +420,38 @@ public class LogMessageBuilderTests
 
         public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
             => throw new InvalidOperationException();
+    }
+
+    private readonly struct LargeValue : ISpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => throw new InvalidOperationException("Must use TryFormat.");
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        {
+            charsWritten = 0;
+            if (destination.Length < 8192) return false;
+            destination[..8192].Fill('x');
+            charsWritten = 8192;
+            return true;
+        }
+    }
+
+    private readonly struct InvalidLengthValue(int length) : ISpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => throw new InvalidOperationException();
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        {
+            charsWritten = length;
+            return true;
+        }
+    }
+
+    private sealed class FailingTimeProvider(bool failTimestamp) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => failTimestamp ? base.GetUtcNow() : throw new InvalidOperationException("UTC clock failed");
+
+        public override long GetTimestamp() => throw new InvalidOperationException("Monotonic clock failed");
     }
 
     private sealed class NullWriter : LogWriter

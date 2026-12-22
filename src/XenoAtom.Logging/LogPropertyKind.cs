@@ -54,22 +54,24 @@ internal static class LogPropertyKinds
     /// Gets the kind of a type. The JIT reduces it to a constant for value types.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static LogPropertyKind Of<T>()
+    public static LogPropertyKind Of<T>(T value)
     {
-        if (typeof(T) == typeof(int) || typeof(T) == typeof(long) || typeof(T) == typeof(uint) || typeof(T) == typeof(ulong) ||
-            typeof(T) == typeof(short) || typeof(T) == typeof(ushort) || typeof(T) == typeof(byte) || typeof(T) == typeof(sbyte) ||
-            typeof(T) == typeof(nint) || typeof(T) == typeof(nuint) || typeof(T) == typeof(Int128) || typeof(T) == typeof(UInt128))
+        // A value passed through ISpanFormattable still has its original kind. Value-type calls fold this to typeof(T).
+        var type = typeof(T).IsValueType || value is null ? typeof(T) : value.GetType();
+        if (type == typeof(int) || type == typeof(long) || type == typeof(uint) || type == typeof(ulong) ||
+            type == typeof(short) || type == typeof(ushort) || type == typeof(byte) || type == typeof(sbyte) ||
+            type == typeof(nint) || type == typeof(nuint) || type == typeof(Int128) || type == typeof(UInt128))
         {
             return LogPropertyKind.Integer;
         }
 
-        if (typeof(T) == typeof(double) || typeof(T) == typeof(float) || typeof(T) == typeof(Half)) return LogPropertyKind.FloatingPoint;
-        if (typeof(T) == typeof(decimal)) return LogPropertyKind.Decimal;
-        if (typeof(T) == typeof(DateTime) || typeof(T) == typeof(DateTimeOffset)) return LogPropertyKind.DateTime;
-        if (typeof(T) == typeof(DateOnly)) return LogPropertyKind.Date;
-        if (typeof(T) == typeof(TimeOnly)) return LogPropertyKind.Time;
-        if (typeof(T) == typeof(TimeSpan)) return LogPropertyKind.Duration;
-        if (typeof(T) == typeof(Guid)) return LogPropertyKind.Guid;
+        if (type == typeof(double) || type == typeof(float) || type == typeof(Half)) return LogPropertyKind.FloatingPoint;
+        if (type == typeof(decimal)) return LogPropertyKind.Decimal;
+        if (type == typeof(DateTime) || type == typeof(DateTimeOffset)) return LogPropertyKind.DateTime;
+        if (type == typeof(DateOnly)) return LogPropertyKind.Date;
+        if (type == typeof(TimeOnly)) return LogPropertyKind.Time;
+        if (type == typeof(TimeSpan)) return LogPropertyKind.Duration;
+        if (type == typeof(Guid)) return LogPropertyKind.Guid;
         return LogPropertyKind.Text;
     }
 

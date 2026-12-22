@@ -49,6 +49,7 @@ With a custom `ArchiveFileNameFormatter`, see the [names that retention recogniz
 ## Scopes
 
 A scope that ends before an inner one is removed as soon as the inner one ends. In 1.x it stayed active until it was disposed again.
+A task that was started in a scope stays in it, even after the scope ends.
 
 ## Failures, flush and shutdown
 
