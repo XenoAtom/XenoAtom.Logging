@@ -26,8 +26,11 @@ logger.Log(isRetry ? LogLevel.Warn : LogLevel.Info, $"Connecting to {host}");
 The values of an interpolated string are formatted directly into the message, with the invariant culture. When the level is
 disabled, the values are not even evaluated. A value can be a string, a boolean, a span of characters or of UTF-8 bytes, any
 unmanaged type that implements `ISpanFormattable` (numbers, dates, enums, `Guid`...) or an object that implements it, such as
-`IPAddress`. All of them can be null. A value that fails to format is replaced by `<format error: ...>`: a log call never throws
-because of it.
+`IPAddress`. Reference and nullable value types can be null; a default span is empty. A value that fails to format is replaced
+by `<format error: ...>` instead of throwing into the caller.
+
+Your own code still throws: in `$"{ReadValue()}"`, an exception of `ReadValue` reaches the caller. The message is then left to the
+garbage collector instead of its pool.
 
 ## Properties
 

@@ -3,6 +3,7 @@
 // See license.txt file in the project root for full license information.
 
 using System.Globalization;
+using XenoAtom.Logging.Helpers;
 
 namespace XenoAtom.Logging.Tests;
 
@@ -120,6 +121,140 @@ public class LoggerMarkupExtensionsTests
                 new CapturedMessage(LogLevel.Info, default, null, "a", "", true)
             },
             writer.Messages);
+    }
+
+    [TestMethod]
+    public void ConstantInterpolations_StillEscapeValues()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        logger.InfoMarkup($"{"[red]"}");
+        logger.InfoMarkup("attachment", $"{"[red]"}");
+        logger.LogMarkup(LogLevel.Info, $"{"[red]"}");
+
+        Assert.HasCount(3, writer.Messages);
+        foreach (var message in writer.Messages)
+        {
+            Assert.AreEqual("[[red]]", message.Text);
+        }
+        Assert.AreEqual("attachment", writer.Messages[1].Attachment);
+    }
+
+    [TestMethod]
+    public void Value_CanBeTheStyleOfATag_ButCannotAddAnotherTag()
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer);
+        logger.InfoMarkup($"[{"green"}]ready[/]");
+        logger.InfoMarkup($"[{"green]x[/][red"}]ready[/]");
+
+        Assert.AreEqual("[green]ready[/]", writer.Messages[0].Text);
+        Assert.AreEqual("[green]]x[[/]][[red]ready[/]", writer.Messages[1].Text);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FormattedValues_ReturnTheMessage_WhenFormattingFails(bool captureValues)
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.CaptureInterpolatedValues = captureValues);
+        var thread = LogThreadState.Current;
+        var expected = thread.RentMessage();
+        thread.ReturnMessage(expected);
+
+        logger.InfoMarkup($"[green]{new FailingValue()}[/] tail");
+
+        Assert.AreEqual("[green]<format error: InvalidOperationException>[/] tail", writer.Messages.Single().Text);
+        var returned = thread.RentMessage();
+        try
+        {
+            Assert.AreSame(expected, returned);
+            Assert.IsEmpty(returned.Text.ToString());
+        }
+        finally
+        {
+            thread.ReturnMessage(returned);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(-12)]
+    [DataRow(0)]
+    [DataRow(12)]
+    public void AllValuePaths_EscapeBracketsAfterAlignmentAndCapture(int alignment)
+    {
+        var writer = new CaptureWriter();
+        var logger = Start(writer, config => config.CaptureInterpolatedValues = true);
+        using var builder = new LogMessageBuilder(logger, LogLevel.Info, default, null, null, isMarkup: true);
+        builder.AppendFormatted("[é]", alignment, name: "text");
+        builder.AppendLiteral("|");
+        builder.AppendFormatted("[é]".AsSpan(), alignment, name: "span");
+        builder.AppendLiteral("|");
+        builder.AppendFormatted("[é]"u8, alignment, name: "utf8");
+        builder.AppendLiteral("|");
+        builder.AppendFormatted(1, alignment, "'['0']'", name: "number");
+        builder.AppendLiteral("|");
+        builder.AppendFormatted('[', alignment, name: "character");
+        builder.AppendLiteral("|");
+        builder.AppendFormatted(new BracketValue(), alignment, name: "custom");
+        builder.Log();
+
+        var text = writer.Messages.Single().Text;
+        var stripped = new char[text.Length];
+        var expected = new[] { "[é]", "[é]", "[é]", "[1]", "[", "[custom]" }
+            .Select(value => alignment < 0 ? value.PadRight(-alignment) : value.PadLeft(alignment));
+        Assert.AreEqual(string.Join('|', expected), new string(stripped.AsSpan(0, MarkupStripper.Strip(text, stripped))));
+        Assert.AreEqual("text=[é] span=[é] utf8=[é] number=1 character=[ custom=[custom]", writer.Messages[0].Properties);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void MarkupCalls_DoNotAllocateAfterWarmup(bool captureValues)
+    {
+        LogManager.Initialize(new LogManagerConfig
+        {
+            CaptureInterpolatedValues = captureValues,
+            RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { new NullWriter() } }
+        });
+        var logger = LogManager.GetLogger("Tests.Markup.Allocations");
+        for (var i = 0; i < 100; i++) LogValues();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) LogValues();
+        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        void LogValues()
+        {
+            logger.InfoMarkup($"[green]{1:D2} {2.5} {"[text]"} {"[utf8]"u8} {true} {DayOfWeek.Friday} {'['}[/]");
+            logger.LogMarkup(LogLevel.Info, $"{(int?)1} {(bool?)false} {(DayOfWeek?)DayOfWeek.Friday} {(char?)']'} {null}");
+            logger.InfoMarkup($"{"[constant]"}");
+        }
+    }
+
+    private readonly struct BracketValue : ISpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => throw new InvalidOperationException("Must use TryFormat.");
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        {
+            const string text = "[custom]";
+            charsWritten = text.Length;
+            return text.AsSpan().TryCopyTo(destination);
+        }
+    }
+
+    private sealed class NullWriter : LogWriter
+    {
+        protected override void Log(LogMessage logMessage) { }
+    }
+
+    private readonly struct FailingValue : ISpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => throw new InvalidOperationException();
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+            => throw new InvalidOperationException();
     }
 
     private static Logger Start(CaptureWriter writer, Action<LogManagerConfig>? configure = null)

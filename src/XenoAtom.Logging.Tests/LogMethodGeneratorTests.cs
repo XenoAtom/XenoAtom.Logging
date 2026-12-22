@@ -876,13 +876,20 @@ public class LogMethodGeneratorTests
     [DataRow("Error")]
     [DataRow("Fatal")]
     [DataRow("Log")]
+    [DataRow("TraceMarkup")]
+    [DataRow("DebugMarkup")]
+    [DataRow("InfoMarkup")]
+    [DataRow("WarnMarkup")]
+    [DataRow("ErrorMarkup")]
+    [DataRow("FatalMarkup")]
+    [DataRow("LogMarkup")]
     public void LogOverloads_KeepPropertiesAndAttachmentsSeparate(string method)
     {
         var calls = new StringBuilder();
         for (var mask = 0; mask < 8; mask++)
         {
             var arguments = new List<string>();
-            if (method == "Log") arguments.Add("LogLevel.Info");
+            if (method is "Log" or "LogMarkup") arguments.Add("LogLevel.Info");
             if ((mask & 4) != 0) arguments.Add("eventId");
             if ((mask & 2) != 0) arguments.Add("attachment");
             if ((mask & 1) != 0) arguments.Add("properties");
@@ -913,7 +920,44 @@ public class LogMethodGeneratorTests
             Assert.AreEqual("hello 42", messages[i].Text);
             Assert.AreEqual((i / 2 & 1) != 0 ? "id=7:Integer" : "", messages[i].Properties, $"{method}: {i}");
             Assert.AreEqual((i / 2 & 2) != 0, messages[i].Exception is InvalidOperationException, $"{method}: {i}");
+            Assert.AreEqual((i / 2 & 4) != 0 ? new LogEventId(1, "Event") : default, messages[i].EventId, $"{method}: {i}");
+            Assert.AreEqual(method.EndsWith("Markup", StringComparison.Ordinal), messages[i].IsMarkup, $"{method}: {i}");
         }
+    }
+
+    [TestMethod]
+    [DataRow("Info")]
+    [DataRow("InfoMarkup")]
+    public void LogOverloads_KeepStringAndNullAttachments(string method)
+    {
+        var messages = InvokeGenerated(
+            $$"""
+            using XenoAtom.Logging;
+            namespace Demo;
+            public static class RuntimeInvoker
+            {
+                public static void Invoke(Logger logger)
+                {
+                    using var properties = new LogProperties { ("id", 7) };
+                    var eventId = new LogEventId(1, "Event");
+                    logger.{{method}}("attached", "message");
+                    logger.{{method}}("attached", $"{"message"}");
+                    logger.{{method}}(eventId, "attached", properties, $"{"message"}");
+                    logger.{{method}}(null, "message");
+                    logger.{{method}}(null, $"{"message"}");
+                    logger.{{method}}(eventId, null, properties, $"{"message"}");
+                    logger.{{method}}($"{null} {(bool?)null} {(int?)null} {(System.DayOfWeek?)null} {(char?)null}");
+                }
+            }
+            """);
+        Assert.HasCount(7, messages);
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.AreEqual("message", messages[i].Text);
+            Assert.AreEqual(i < 3 ? "attached" : null, messages[i].Attachment);
+            Assert.AreEqual(i % 3 == 2 ? "id=7:Integer" : "", messages[i].Properties);
+        }
+        Assert.AreEqual("    ", messages[6].Text);
     }
 
     [TestMethod]
@@ -1039,6 +1083,33 @@ public class LogMethodGeneratorTests
                 {
                     using var builder = new LogMessageBuilder(logger, LogLevel.Info);
                     builder.AppendLiteral("abandoned");
+                }
+            }
+            """));
+    }
+
+    [TestMethod]
+    [DataRow("Info")]
+    [DataRow("InfoMarkup")]
+    public void InterpolatedLogging_AcceptsScopedSpans(string method)
+    {
+        AssertCompilationSuccess(CreateCompilation(
+            $$"""
+            using System;
+            using XenoAtom.Logging;
+            public static class Calls
+            {
+                public static void Log(Logger logger, scoped ReadOnlySpan<char> chars, scoped ReadOnlySpan<byte> bytes)
+                {
+                    Span<char> localChars = stackalloc char[] { '[', 'x', ']' };
+                    Span<byte> localBytes = stackalloc byte[] { 91, 120, 93 };
+                    logger.{{method}}($"{chars} {bytes} {localChars} {localBytes}");
+                    using var builder = new LogMessageBuilder(logger, LogLevel.Info);
+                    builder.AppendLiteral(chars);
+                    builder.AppendLiteral(bytes);
+                    builder.AppendFormatted(chars);
+                    builder.AppendFormatted(bytes);
+                    builder.AppendProperty("chars", chars);
                 }
             }
             """));
@@ -1184,7 +1255,9 @@ public class LogMethodGeneratorTests
                 logMessage.IsMarkup,
                 logMessage.MessageTemplate,
                 logMessage.Exception,
-                string.Join(' ', properties)));
+                string.Join(' ', properties),
+                logMessage.EventId,
+                logMessage.Attachment));
         }
     }
 
@@ -1195,5 +1268,5 @@ public class LogMethodGeneratorTests
         }
     }
 
-    private readonly record struct RuntimeCaptureMessage(string Text, bool IsMarkup, string? Template, Exception? Exception, string Properties);
+    private readonly record struct RuntimeCaptureMessage(string Text, bool IsMarkup, string? Template, Exception? Exception, string Properties, LogEventId EventId, object? Attachment);
 }

@@ -48,6 +48,11 @@ internal sealed class LogMessageInternal
     internal LogThreadState LoggingThread = null!;
 
     /// <summary>
+    /// The processor that rented this message, used if construction ends without submission.
+    /// </summary>
+    internal LogMessageProcessor? RentalProcessor;
+
+    /// <summary>
     /// Indicates that the values of an interpolated text are also added as properties.
     /// </summary>
     internal bool CapturesValues;
@@ -126,6 +131,7 @@ internal sealed class LogMessageInternal
         int textCapacity)
     {
         LoggingThread = thread;
+        RentalProcessor = processor;
         NestingDepth = thread.Depth;
         IsFromErrorHandler = thread.IsInErrorHandler;
         _thread = thread.Thread;
@@ -214,6 +220,7 @@ internal sealed class LogMessageInternal
         NestingDepth = 0;
         IsFromErrorHandler = false;
         LoggingThread = null!;
+        RentalProcessor = null;
         CapturesValues = false;
         Logger = null!;
         Level = default;
@@ -249,6 +256,21 @@ internal sealed class LogMessageInternal
         if (_properties.BufferLength > maxRetainedLength * sizeof(char))
         {
             _properties.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Returns a message that was never submitted to its original pool, even after reconfiguration or shutdown.
+    /// </summary>
+    public void ReturnUnsubmitted()
+    {
+        if (RentalProcessor is { } processor)
+        {
+            processor.ReturnUnsubmitted(LoggingThread, this);
+        }
+        else
+        {
+            LoggingThread.ReturnMessage(this);
         }
     }
 

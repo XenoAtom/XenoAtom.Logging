@@ -122,6 +122,8 @@ logger.InfoMarkup("[green]ready[/]");
 logger.ErrorMarkup($"[bold red]failed[/] id={requestId}");
 ```
 
+Markup tags in the values are escaped. See [Terminal Integration](site/docs/terminal.md).
+
 Visual attachments via `XenoAtom.Terminal.UI` (rendered under the log line by `TerminalLogWriter`):
 
 ```csharp

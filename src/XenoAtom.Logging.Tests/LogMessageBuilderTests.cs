@@ -236,6 +236,49 @@ public class LogMessageBuilderTests
     }
 
     [TestMethod]
+    [DataRow("dispose")]
+    [DataRow("exception")]
+    [DataRow("shutdown")]
+    public void Builder_ReturnsAnUnsubmittedAsyncMessageToItsOriginPool(string completion)
+    {
+        LogManager.InitializeForAsync(new LogManagerConfig
+        {
+            RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { new NullWriter() } }
+        });
+        var logger = LogManager.GetLogger("Tests.Builder.AsyncPool");
+        var processor = logger.State!.Processor;
+        var thread = LogThreadState.Current;
+        Assert.IsTrue(processor.TryRent(thread, LogLevel.Info, LoggerOverflowMode.Drop, out var expected));
+        processor.ReturnUnsubmitted(thread, expected!);
+
+        try
+        {
+            using var builder = new LogMessageBuilder(logger, LogLevel.Info, default, null, null, isMarkup: true);
+            builder.AppendLiteral("[green]unfinished");
+            if (completion == "exception") throw new InvalidOperationException("Caller expression failed.");
+            if (completion == "shutdown")
+            {
+                LogManager.Shutdown();
+                builder.Log();
+            }
+        }
+        catch (InvalidOperationException) when (completion == "exception")
+        {
+        }
+
+        Assert.IsTrue(processor.TryRent(thread, LogLevel.Info, LoggerOverflowMode.Drop, out var returned));
+        try
+        {
+            Assert.AreSame(expected, returned);
+            Assert.AreEqual(0, returned!.Text.Length);
+        }
+        finally
+        {
+            processor.ReturnUnsubmitted(thread, returned!);
+        }
+    }
+
+    [TestMethod]
     public void Builder_GrowsTextAndPropertiesWithoutLosingPrefixes()
     {
         var writer = new CaptureWriter();

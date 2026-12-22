@@ -21,9 +21,12 @@ foreach (var logType in logTypes) {
     /// Interpolated string handler for a <#= message #> with <see cref="LogLevel.<#= logType #>"/> level.
 <# } #>
     /// </summary>
+    /// <remarks>
+    /// Formatting uses the invariant culture and replaces formatting failures with an error marker.
 <# if (isMarkup) { #>
-    /// <remarks>The literal parts contain markup. Markup tags in the values are escaped.</remarks>
+    /// The literal parts contain markup. Markup tags in the values are escaped.
 <# } #>
+    /// </remarks>
     [InterpolatedStringHandler]
     [SuppressMessage("ReSharper", "UnusedMember.Global")]
     public ref struct <#= handlerName #>
@@ -38,6 +41,19 @@ foreach (var logType in logTypes) {
         /// <summary>
         /// Initializes a new instance of the <see cref="<#= handlerName #>"/> struct.
         /// </summary>
+        /// <param name="literalLength">The total number of literal characters.</param>
+        /// <param name="formattedCount">The number of formatted values.</param>
+        /// <param name="logger">The logger.</param>
+<# if (hasLevel) { #>
+        /// <param name="level">The level of the message.</param>
+<# } if (hasEventId) { #>
+        /// <param name="eventId">The event identifier.</param>
+<# } if (hasAttachment) { #>
+        /// <param name="attachment">An optional attachment.</param>
+<# } if (hasProperties) { #>
+        /// <param name="properties">The properties to copy into the message.</param>
+<# } #>
+        /// <param name="enabled">Whether the caller should evaluate and append the message parts. This does not guarantee delivery.</param>
         public <#= handlerName #>(int literalLength, int formattedCount, Logger logger<#= hasLevel ? ", LogLevel level" : "" #><#= hasEventId ? ", LogEventId eventId" : "" #><#= hasAttachment ? ", object? attachment" : "" #><#= hasProperties ? ", LogProperties properties" : "" #>, out bool enabled)
         {
             Builder = new LogMessageBuilder(logger, <#= level #>, <#= hasEventId ? "eventId" : "default" #>, <#= hasAttachment ? "attachment" : "null" #>, <#= hasProperties ? "in properties" : "default" #>, null, <#= isMarkup ? "true" : "false" #>, literalLength + (formattedCount * 8));
@@ -48,6 +64,7 @@ foreach (var logType in logTypes) {
         /// <summary>
         /// Appends a literal span of chars to the interpolated log message.
         /// </summary>
+        /// <param name="s">The literal text.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendLiteral(ReadOnlySpan<char> s)
             => Builder.AppendLiteral(s);
@@ -55,12 +72,14 @@ foreach (var logType in logTypes) {
         /// <summary>
         /// Appends a literal span of UTF-8 bytes to the interpolated log message.
         /// </summary>
+        /// <param name="s">The literal UTF-8 text.</param>
         public readonly void AppendLiteral(ReadOnlySpan<byte> s)
             => Builder.AppendLiteral(s);
 
         /// <summary>
         /// Appends a literal string to the interpolated log message.
         /// </summary>
+        /// <param name="s">The literal text.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly void AppendLiteral([ConstantExpected] string s)
             => Builder.AppendLiteral(s);
@@ -79,6 +98,13 @@ foreach (var logType in logTypes) {
         /// <summary>
         /// Appends <#= summary #> to the interpolated log message.
         /// </summary>
+<# if (isGeneric) { #>
+        /// <typeparam name="T">The type of the value.</typeparam>
+<# } #>
+        /// <param name="value">The value.</param>
+        /// <param name="alignment">The minimum width; negative values align to the left.</param>
+        /// <param name="format"><#= isGeneric || type == "ISpanFormattable?" ? "The format, or null for the default format." : "Ignored." #></param>
+        /// <param name="name">The property name when capturing interpolated values, normally the source expression.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 <# if (type == "string?") { #>
         [OverloadResolutionPriority(1)]
@@ -125,6 +151,8 @@ partial class <#= isMarkup ? "LoggerMarkupExtensions" : "LoggerExtensions" #>
     /// <param name="properties">Structured properties associated with the message.</param>
 <# } if (isInterpolated) { #>
     /// <param name="msg">The interpolated <#= message #>.<#= isMarkup ? " Markup tags in the values are escaped." : "" #></param>
+<# // Constant interpolations otherwise prefer string, bypassing both escaping and value capture. #>
+    [OverloadResolutionPriority(1)]
     public static void <#= methodName #>(this Logger logger<#= parameters #>, [InterpolatedStringHandlerArgument(<#= handlerArguments #>)] ref <#= handlerName #> msg)
         => msg.Builder.Log();
 <# } else { #>

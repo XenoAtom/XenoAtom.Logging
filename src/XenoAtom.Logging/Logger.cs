@@ -94,6 +94,7 @@ public sealed partial class Logger
 
         try
         {
+            message.RentalProcessor = state.Processor;
             message.Initialize(thread, this, record, in properties);
         }
         catch
@@ -195,7 +196,7 @@ public sealed partial class Logger
         }
 
         // Logging was shut down while the message was being built
-        thread.ReturnMessage(message);
+        message.ReturnUnsubmitted();
         return false;
     }
 }

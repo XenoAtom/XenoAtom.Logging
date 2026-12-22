@@ -117,6 +117,36 @@ public class TerminalLogWriterTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void TerminalLogWriter_MarkupDoesNotInterpretLoggerName(bool richFormatting)
+    {
+        var backend = new InMemoryTerminalBackend();
+        using var terminal = global::XenoAtom.Terminal.Terminal.Open(backend, force: true);
+        LogManager.Initialize(new LogManagerConfig
+        {
+            RootLogger =
+            {
+                MinimumLevel = LogLevel.Trace,
+                Writers =
+                {
+                    new TerminalLogWriter(global::XenoAtom.Terminal.Terminal.Instance)
+                    {
+                        EnableRichFormatting = richFormatting
+                    }
+                }
+            }
+        });
+
+        LogManager.GetLogger("Tests.[red]Name[/]").InfoMarkup("[green]message[/]");
+
+        var output = backend.GetOutText();
+        StringAssert.Contains(output, "Tests.[red]Name[/]");
+        StringAssert.Contains(output, "message");
+        Assert.DoesNotContain("[green]", output);
+    }
+
+    [TestMethod]
     public void TerminalLogWriter_MarkupMethods_WorkAcrossAllLevels()
     {
         var backend = new InMemoryTerminalBackend();

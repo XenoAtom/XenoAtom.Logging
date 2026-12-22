@@ -74,14 +74,15 @@ public abstract class TerminalLogWriterBase : LogWriter
     protected sealed override void Log(LogMessage logMessage)
     {
         using var formatterBuffer = new LogFormatterBuffer();
-        var shouldCollectSegments = EnableRichFormatting;
+        var escapeRecordText = logMessage.IsFromRecord && !TrustRecordText;
+        var hasMarkupMessage = EnableMarkupMessages && logMessage.IsMarkup && !Formatter.HandlesMarkup &&
+                               !escapeRecordText;
+        // Even without rich styles, only the message segment is markup; names, properties and exceptions are text.
+        var shouldCollectSegments = EnableRichFormatting || hasMarkupMessage;
         var segments = new LogMessageFormatSegments(shouldCollectSegments);
         try
         {
             var text = formatterBuffer.Format(logMessage, Formatter, ref segments);
-            var escapeRecordText = logMessage.IsFromRecord && !TrustRecordText;
-            var hasMarkupMessage = EnableMarkupMessages && logMessage.IsMarkup && !Formatter.HandlesMarkup &&
-                                   !escapeRecordText;
 
             if (!EnableRichFormatting && !hasMarkupMessage)
             {
@@ -103,13 +104,6 @@ public abstract class TerminalLogWriterBase : LogWriter
                     AppendLine(text);
                 }
 
-                WriteAttachment(logMessage.Attachment);
-                return;
-            }
-
-            if (!EnableRichFormatting && hasMarkupMessage)
-            {
-                AppendMarkupLine(text);
                 WriteAttachment(logMessage.Attachment);
                 return;
             }
@@ -170,7 +164,7 @@ public abstract class TerminalLogWriterBase : LogWriter
                 }
 
                 var segmentText = text.Slice(segment.Start, segment.Length);
-                var styleToken = ResolveSegmentStyle(segment.Kind, level);
+                var styleToken = EnableRichFormatting ? ResolveSegmentStyle(segment.Kind, level) : null;
                 var useStyle = !string.IsNullOrWhiteSpace(styleToken);
                 if (useStyle)
                 {

@@ -12,7 +12,7 @@ It supports:
 - markup payload rendering via `Logger.*Markup(...)` extension methods
 - visual attachments (`XenoAtom.Terminal.UI.Visual`) rendered under the log line
 - `LogControl` sink integration for fullscreen UI apps
-- escaped interpolated markup values via `AnsiMarkupInterpolatedStringHandler`
+- escaped values in interpolated markup messages
 
 For details on template-based text formatting and segment kinds, see [Log Formatters](log-formatter.md).
 
@@ -132,11 +132,16 @@ var userInput = "[red]not a tag[/]";
 logger.InfoMarkup($"User input: {userInput}");
 ```
 
-The rendered text includes the literal `[red]not a tag[/]` value instead of interpreting it as markup tags.
+The rendered text includes the literal `[red]not a tag[/]` value instead of interpreting it as markup tags. Properties
+keep the original value. A value can be the style of a tag, as in `$"[{color}]ready[/]"`.
+
+The methods with a plain string interpret all of it as markup: do not build that string from user data.
 
 These methods take the same arguments as the plain ones, in the same order: event id, attachment, properties, message. They also
-have the same guarantees: a value that cannot be formatted never throws into your code, and values are evaluated only if the message
-is logged.
+have the same [guarantees](messages.md#log-methods).
+
+Only the text of the message is markup: logger names and properties are written as they are. A custom formatter that does not
+set segments must escape them itself, because its whole output is then interpreted as markup.
 
 ## Visual attachments
 

@@ -19,15 +19,16 @@ everywhere: event id, attachment, properties, message.
 | `logger.Info("text", properties)` | `logger.Info(properties, "text")` |
 | `logger.Error(eventId, exception, "text", properties)` | `logger.Error(eventId, exception, properties, "text")` |
 
-The compiler reports the calls to change. Calls with named arguments do not change.
+The compiler reports the calls to change. Arguments must come before an interpolated message, even if they are named.
 
-**Markup methods work as the plain ones.** `InfoMarkup($"...")` and the others now evaluate their values only if the message is
-logged, format them with the invariant culture and never throw because of a value. What can need a change:
+**Markup methods work as the plain ones.** `InfoMarkup($"...")` and the others now evaluate their values only if the level is
+enabled, format them with the invariant culture and never throw because a value fails to format. What can need a change:
 
 - The attachment comes before the properties: `logger.InfoMarkup(properties, attachment, "text")` becomes
   `logger.InfoMarkup(attachment, properties, "text")`.
 - The message parameter is named `msg` instead of `markupMessage`.
-- A value of any type is not accepted any more, only strings and types that implement `ISpanFormattable`. Call `ToString()` on the others.
+- A value can only have one of the [types that plain methods accept](messages.md#log-methods). Call `ToString()` on the others.
+- Constants are escaped too: `$"{Tag}ready[/]"` with `const string Tag = "[green]"` now writes the tag as text.
 - `LogMarkup` logs nothing for `LogLevel.All` and `LogLevel.None`, instead of throwing.
 
 **`[LogMethod]` adds its parameters as properties.** Set `CaptureParameters = false` on the attribute to keep the previous

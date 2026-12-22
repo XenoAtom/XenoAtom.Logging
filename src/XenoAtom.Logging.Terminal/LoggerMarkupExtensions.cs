@@ -8,8 +8,8 @@ namespace XenoAtom.Logging;
 /// Extensions of <see cref="Logger"/> for messages with markup, such as <c>[green]ready[/]</c>.
 /// </summary>
 /// <remarks>
-/// They behave as the methods for plain messages: they never throw because of a value, and evaluate the values of an
-/// interpolated string only if the message is logged.
+/// They behave as the methods for plain messages: they never throw because a value fails to format, and evaluate the values of
+/// an interpolated string only if the level is enabled.
 /// </remarks>
 public static partial class LoggerMarkupExtensions
 {

@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 namespace XenoAtom.Logging;
 
 /// <summary>
-/// Builds a log message piece by piece, without any allocation.
+/// Builds a log message piece by piece, in reused buffers.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,6 +17,10 @@ namespace XenoAtom.Logging;
 /// <para>
 /// All methods do nothing if <see cref="IsEnabled"/> is <see langword="false"/>. Do not copy an instance.
 /// Dispose it if the message may not be logged in the end, to reuse its buffers.
+/// </para>
+/// <para>
+/// A value that fails to format is replaced by an error marker. Nothing is allocated once the buffers have their working size,
+/// unless a value allocates to format itself.
 /// </para>
 /// </remarks>
 /// <example>
@@ -449,7 +453,7 @@ public ref struct LogMessageBuilder : IDisposable
         if (_message is { } message)
         {
             _message = null;
-            message.LoggingThread.ReturnMessage(message);
+            message.ReturnUnsubmitted();
         }
     }
 }
