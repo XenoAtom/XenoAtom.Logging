@@ -6,84 +6,135 @@ title: "Benchmarks"
 
 `XenoAtom.Logging.Benchmark` uses BenchmarkDotNet to compare `XenoAtom.Logging` with:
 
-- `Microsoft.Extensions.Logging` version `10.0.2`
-- `ZLogger` version `2.5.10`
-- `ZeroLog` version `2.6.0`
-- `Serilog` version `4.3.0`
+- `Microsoft.Extensions.Logging` version `11.0.0`
+- `ZLogger` version `2.6.2`
+- `ZeroLog` version `2.6.1`
+- `Serilog` version `4.4.0`
 
 ## Results
 
-The following tables summarize benchmark results as of `2026-02-10`.
+The following tables summarize benchmark results as of `2026-12-22`.
 
 > [!WARNING]
 > 
 > Do not treat these results as an absolute ranking. The goal is to verify that `XenoAtom.Logging` stays in the right performance tier, remains zero-allocation on targeted paths, and tracks progress over time. Libraries make different architectural trade-offs, so interpret end-to-end costs within these benchmark constraints.
 
+All tables come from this machine:
+
+```
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.10251)
+AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
+.NET SDK 10.0.405
+  [Host]     : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+  DefaultJob : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+```
+
+All tables come from this machine:
+
+```
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.10251)
+AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
+.NET SDK 10.0.405
+  [Host]     : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+  DefaultJob : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+```
+
 ### Sync suite (`LoggingSyncBenchmarks`)
-
-```
-
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26200.7623/25H2/2025Update/HudsonValley2)
-AMD Ryzen 9 7950X 4.50GHz, 1 CPU, 32 logical and 16 physical cores
-.NET SDK 10.0.102
-  [Host]     : .NET 10.0.2 (10.0.2, 10.0.225.61305), X64 RyuJIT x86-64-v4
-  DefaultJob : .NET 10.0.2 (10.0.2, 10.0.225.61305), X64 RyuJIT x86-64-v4
-
-
-```
 
 {.table}
 | Method                                             | Categories                   | Mean        | Error     | StdDev    | Ratio | RatioSD | Gen0   | Gen1   | Allocated | Alloc Ratio |
 |--------------------------------------------------- |----------------------------- |------------:|----------:|----------:|------:|--------:|-------:|-------:|----------:|------------:|
-| XenoAtom_Disabled                                  | Disabled                     |   1.6509 ns | 0.0351 ns | 0.0328 ns |  1.00 |    0.03 |      - |      - |         - |          NA |
-| MicrosoftExtensions_Disabled                       | Disabled                     |  25.1582 ns | 0.1270 ns | 0.1188 ns | 15.24 |    0.30 | 0.0091 |      - |     152 B |          NA |
-| ZLogger_Disabled                                   | Disabled                     |   3.0154 ns | 0.0152 ns | 0.0142 ns |  1.83 |    0.04 |      - |      - |         - |          NA |
-| ZeroLog_Disabled                                   | Disabled                     |   0.3532 ns | 0.0051 ns | 0.0048 ns |  0.21 |    0.00 |      - |      - |         - |          NA |
-| Serilog_Disabled                                   | Disabled                     |  10.8909 ns | 0.0894 ns | 0.0836 ns |  6.60 |    0.13 | 0.0091 |      - |     152 B |          NA |
+| XenoAtom_Disabled                                  | Disabled                     |   0.9704 ns | 0.0191 ns | 0.0274 ns |  1.00 |    0.04 |      - |      - |         - |          NA |
+| MicrosoftExtensions_Disabled                       | Disabled                     |  21.0243 ns | 0.1024 ns | 0.0958 ns | 21.68 |    0.57 | 0.0091 |      - |     152 B |          NA |
+| ZLogger_Disabled                                   | Disabled                     |   2.1232 ns | 0.0118 ns | 0.0110 ns |  2.19 |    0.06 |      - |      - |         - |          NA |
+| ZeroLog_Disabled                                   | Disabled                     |   0.2665 ns | 0.0234 ns | 0.0278 ns |  0.27 |    0.03 |      - |      - |         - |          NA |
+| Serilog_Disabled                                   | Disabled                     |   9.9529 ns | 0.2115 ns | 0.2895 ns | 10.26 |    0.39 | 0.0091 |      - |     152 B |          NA |
 |                                                    |                              |             |           |           |       |         |        |        |           |             |
-| XenoAtom_Enabled_Exception                         | EnabledException             |  46.9235 ns | 0.2496 ns | 0.2335 ns |  1.00 |    0.01 |      - |      - |         - |          NA |
-| MicrosoftExtensions_Enabled_Exception              | EnabledException             |  52.0513 ns | 0.1408 ns | 0.1099 ns |  1.11 |    0.01 | 0.0067 |      - |     112 B |          NA |
-| ZLogger_Enabled_Exception                          | EnabledException             | 139.3819 ns | 0.9624 ns | 0.9002 ns |  2.97 |    0.02 | 0.0114 |      - |     192 B |          NA |
-| ZeroLog_Enabled_Exception                          | EnabledException             |  54.9794 ns | 0.1938 ns | 0.1812 ns |  1.17 |    0.01 |      - |      - |         - |          NA |
-| Serilog_Enabled_Exception                          | EnabledException             | 131.6097 ns | 0.7872 ns | 0.6574 ns |  2.80 |    0.02 | 0.0281 |      - |     472 B |          NA |
+| XenoAtom_Enabled_Exception                         | EnabledException             |  49.5436 ns | 0.9604 ns | 1.6820 ns |  1.00 |    0.05 |      - |      - |         - |          NA |
+| MicrosoftExtensions_Enabled_Exception              | EnabledException             |  43.1374 ns | 0.2925 ns | 0.2736 ns |  0.87 |    0.03 | 0.0067 |      - |     112 B |          NA |
+| ZLogger_Enabled_Exception                          | EnabledException             | 139.0777 ns | 1.7730 ns | 1.6584 ns |  2.81 |    0.10 | 0.0114 |      - |     192 B |          NA |
+| ZeroLog_Enabled_Exception                          | EnabledException             |  60.6303 ns | 0.2510 ns | 0.2348 ns |  1.23 |    0.04 |      - |      - |         - |          NA |
+| Serilog_Enabled_Exception                          | EnabledException             | 114.1919 ns | 1.0743 ns | 1.0049 ns |  2.31 |    0.08 | 0.0281 |      - |     472 B |          NA |
 |                                                    |                              |             |           |           |       |         |        |        |           |             |
-| XenoAtom_Enabled_Generated_Exception               | EnabledGeneratedException    |  46.2118 ns | 0.2475 ns | 0.2315 ns |  1.00 |    0.01 |      - |      - |         - |          NA |
-| MicrosoftExtensions_Enabled_Generated_Exception    | EnabledGeneratedException    |  34.4092 ns | 0.6413 ns | 0.5999 ns |  0.74 |    0.01 | 0.0057 |      - |      96 B |          NA |
+| XenoAtom_Enabled_Generated_Exception               | EnabledGeneratedException    |  48.7728 ns | 0.3460 ns | 0.3237 ns |  1.00 |    0.01 |      - |      - |         - |          NA |
+| MicrosoftExtensions_Enabled_Generated_Exception    | EnabledGeneratedException    |  27.5228 ns | 0.1462 ns | 0.1368 ns |  0.56 |    0.00 | 0.0057 |      - |      96 B |          NA |
 |                                                    |                              |             |           |           |       |         |        |        |           |             |
-| XenoAtom_Enabled_Generated_Simple                  | EnabledGeneratedSimple       |  48.3564 ns | 0.6064 ns | 0.5064 ns |  1.00 |    0.01 |      - |      - |         - |          NA |
-| MicrosoftExtensions_Enabled_Generated_Simple       | EnabledGeneratedSimple       |  35.0225 ns | 0.5339 ns | 0.4994 ns |  0.72 |    0.01 | 0.0048 |      - |      80 B |          NA |
+| XenoAtom_Enabled_Generated_Simple                  | EnabledGeneratedSimple       |  47.1983 ns | 0.1683 ns | 0.1574 ns |  1.00 |    0.00 |      - |      - |         - |          NA |
+| MicrosoftExtensions_Enabled_Generated_Simple       | EnabledGeneratedSimple       |  26.9739 ns | 0.1155 ns | 0.1024 ns |  0.57 |    0.00 | 0.0048 |      - |      80 B |          NA |
 |                                                    |                              |             |           |           |       |         |        |        |           |             |
-| XenoAtom_Enabled_Simple_Interpolated               | EnabledSimpleInterpolated    |  45.3146 ns | 0.2983 ns | 0.2491 ns |  1.00 |    0.01 |      - |      - |         - |          NA |
-| MicrosoftExtensions_Enabled_Simple_Interpolated    | EnabledSimpleInterpolated    |  30.0527 ns | 0.4310 ns | 0.3599 ns |  0.66 |    0.01 | 0.0048 |      - |      80 B |          NA |
-| ZLogger_Enabled_Simple_Interpolated                | EnabledSimpleInterpolated    | 110.0859 ns | 0.9901 ns | 0.8777 ns |  2.43 |    0.02 | 0.0048 |      - |      80 B |          NA |
-| ZeroLog_Enabled_Simple_Interpolated                | EnabledSimpleInterpolated    |  50.1072 ns | 0.9032 ns | 0.8006 ns |  1.11 |    0.02 |      - |      - |         - |          NA |
-| Serilog_Enabled_Simple_Interpolated                | EnabledSimpleInterpolated    | 178.3583 ns | 1.4699 ns | 1.3749 ns |  3.94 |    0.04 | 0.0329 | 0.0098 |     552 B |          NA |
+| XenoAtom_Enabled_Simple_Interpolated               | EnabledSimpleInterpolated    |  43.5087 ns | 0.0653 ns | 0.0611 ns |  1.00 |    0.00 |      - |      - |         - |          NA |
+| MicrosoftExtensions_Enabled_Simple_Interpolated    | EnabledSimpleInterpolated    |  26.1140 ns | 0.0887 ns | 0.0786 ns |  0.60 |    0.00 | 0.0048 |      - |      80 B |          NA |
+| ZLogger_Enabled_Simple_Interpolated                | EnabledSimpleInterpolated    | 111.8146 ns | 0.5001 ns | 0.4678 ns |  2.57 |    0.01 | 0.0048 |      - |      80 B |          NA |
+| ZeroLog_Enabled_Simple_Interpolated                | EnabledSimpleInterpolated    |  55.8368 ns | 0.1754 ns | 0.1640 ns |  1.28 |    0.00 |      - |      - |         - |          NA |
+| Serilog_Enabled_Simple_Interpolated                | EnabledSimpleInterpolated    | 152.3217 ns | 1.1573 ns | 1.0825 ns |  3.50 |    0.02 | 0.0310 | 0.0064 |     520 B |          NA |
 |                                                    |                              |             |           |           |       |         |        |        |           |             |
-| XenoAtom_Enabled_Simple_NonInterpolated            | EnabledSimpleNonInterpolated |  37.8912 ns | 0.1701 ns | 0.1591 ns |  1.00 |    0.01 |      - |      - |         - |          NA |
-| MicrosoftExtensions_Enabled_Simple_NonInterpolated | EnabledSimpleNonInterpolated |  13.7325 ns | 0.0289 ns | 0.0242 ns |  0.36 |    0.00 |      - |      - |         - |          NA |
-| ZLogger_Enabled_Simple_NonInterpolated             | EnabledSimpleNonInterpolated |  82.1796 ns | 0.4524 ns | 0.4010 ns |  2.17 |    0.01 | 0.0072 |      - |     120 B |          NA |
-| ZeroLog_Enabled_Simple_NonInterpolated             | EnabledSimpleNonInterpolated |  43.0691 ns | 0.2382 ns | 0.2228 ns |  1.14 |    0.01 |      - |      - |         - |          NA |
-| Serilog_Enabled_Simple_NonInterpolated             | EnabledSimpleNonInterpolated |  84.0832 ns | 0.3738 ns | 0.3496 ns |  2.22 |    0.01 | 0.0138 |      - |     232 B |          NA |
+| XenoAtom_Enabled_Simple_NonInterpolated            | EnabledSimpleNonInterpolated |  41.3321 ns | 0.1103 ns | 0.0978 ns |  1.00 |    0.00 |      - |      - |         - |          NA |
+| MicrosoftExtensions_Enabled_Simple_NonInterpolated | EnabledSimpleNonInterpolated |  11.7471 ns | 0.1272 ns | 0.0993 ns |  0.28 |    0.00 |      - |      - |         - |          NA |
+| ZLogger_Enabled_Simple_NonInterpolated             | EnabledSimpleNonInterpolated |  83.3752 ns | 1.6779 ns | 3.1515 ns |  2.02 |    0.08 | 0.0072 |      - |     120 B |          NA |
+| ZeroLog_Enabled_Simple_NonInterpolated             | EnabledSimpleNonInterpolated |  50.8652 ns | 0.1151 ns | 0.0961 ns |  1.23 |    0.00 |      - |      - |         - |          NA |
+| Serilog_Enabled_Simple_NonInterpolated             | EnabledSimpleNonInterpolated |  73.5280 ns | 0.2810 ns | 0.2628 ns |  1.78 |    0.01 | 0.0138 |      - |     232 B |          NA |
 |                                                    |                              |             |           |           |       |         |        |        |           |             |
-| XenoAtom_Enabled_Structured                        | EnabledStructured            | 101.0461 ns | 0.9045 ns | 0.8018 ns |  1.00 |    0.01 |      - |      - |         - |          NA |
-| MicrosoftExtensions_Enabled_Structured             | EnabledStructured            | 163.9980 ns | 0.6515 ns | 0.5776 ns |  1.62 |    0.01 | 0.0162 |      - |     272 B |          NA |
-| ZLogger_Enabled_Structured                         | EnabledStructured            | 196.4248 ns | 1.0512 ns | 0.9833 ns |  1.94 |    0.02 | 0.0072 |      - |     120 B |          NA |
-| ZeroLog_Enabled_Structured                         | EnabledStructured            | 115.4769 ns | 0.4402 ns | 0.4118 ns |  1.14 |    0.01 |      - |      - |         - |          NA |
-| Serilog_Enabled_Structured                         | EnabledStructured            | 282.4018 ns | 1.5298 ns | 1.4309 ns |  2.79 |    0.03 | 0.0558 |      - |     936 B |          NA |
+| XenoAtom_Enabled_Structured                        | EnabledStructured            |  88.8801 ns | 0.2271 ns | 0.2125 ns |  1.00 |    0.00 |      - |      - |         - |          NA |
+| MicrosoftExtensions_Enabled_Structured             | EnabledStructured            | 124.5812 ns | 0.4143 ns | 0.3672 ns |  1.40 |    0.01 | 0.0162 |      - |     272 B |          NA |
+| ZLogger_Enabled_Structured                         | EnabledStructured            | 188.2912 ns | 1.2309 ns | 1.1514 ns |  2.12 |    0.01 | 0.0072 |      - |     120 B |          NA |
+| ZeroLog_Enabled_Structured                         | EnabledStructured            | 112.8287 ns | 0.2583 ns | 0.2290 ns |  1.27 |    0.00 |      - |      - |         - |          NA |
+| Serilog_Enabled_Structured                         | EnabledStructured            | 242.0594 ns | 2.0213 ns | 1.8907 ns |  2.72 |    0.02 | 0.0558 |      - |     936 B |          NA |
 
 ### Async suite (`LoggingAsyncBenchmarks`)
 
-{.table}
-| Method                            | Categories             | Mean     | Error   | StdDev  | Ratio | RatioSD | Gen0   | Allocated | Alloc Ratio |
-|---------------------------------- |----------------------- |---------:|--------:|--------:|------:|--------:|-------:|----------:|------------:|
-| XenoAtom_Async_Enabled_Exception  | AsyncEnabledException  | 132.9 ns | 2.64 ns | 2.47 ns |  1.00 |    0.03 |      - |         - |          NA |
-| ZLogger_Async_Enabled_Exception   | AsyncEnabledException  | 210.7 ns | 1.04 ns | 0.92 ns |  1.59 |    0.03 | 0.0114 |     192 B |          NA |
-| ZeroLog_Async_Enabled_Exception   | AsyncEnabledException  | 123.5 ns | 1.53 ns | 1.43 ns |  0.93 |    0.02 |      - |         - |          NA |
-|                                   |                        |          |         |         |       |         |        |           |             |
-| XenoAtom_Async_Enabled_Structured | AsyncEnabledStructured | 183.5 ns | 1.16 ns | 1.09 ns |  1.00 |    0.01 |      - |         - |          NA |
-| ZLogger_Async_Enabled_Structured  | AsyncEnabledStructured | 233.8 ns | 0.51 ns | 0.45 ns |  1.27 |    0.01 | 0.0072 |     120 B |          NA |
-| ZeroLog_Async_Enabled_Structured  | AsyncEnabledStructured | 160.2 ns | 1.02 ns | 0.96 ns |  0.87 |    0.01 |      - |         - |          NA |
+These calls hand the message to another thread, so the time depends on the cores that the system gives to both threads. Differences
+smaller than the standard deviation mean nothing.
 
+{.table}
+| Method                            | Categories             | Mean     | Error    | StdDev   | Ratio | RatioSD | Gen0   | Allocated | Alloc Ratio |
+|---------------------------------- |----------------------- |---------:|---------:|---------:|------:|--------:|-------:|----------:|------------:|
+| XenoAtom_Async_Enabled_Exception  | AsyncEnabledException  | 214.0 ns | 15.71 ns | 46.33 ns |  1.07 |    0.40 |      - |         - |          NA |
+| ZLogger_Async_Enabled_Exception   | AsyncEnabledException  | 250.3 ns |  5.02 ns | 11.74 ns |  1.25 |    0.38 | 0.0114 |     192 B |          NA |
+| ZeroLog_Async_Enabled_Exception   | AsyncEnabledException  | 141.1 ns |  4.63 ns | 13.43 ns |  0.70 |    0.22 |      - |         - |          NA |
+|                                   |                        |          |          |          |       |         |        |           |             |
+| XenoAtom_Async_Enabled_Structured | AsyncEnabledStructured | 203.5 ns |  8.98 ns | 26.35 ns |  1.02 |    0.19 |      - |         - |          NA |
+| ZLogger_Async_Enabled_Structured  | AsyncEnabledStructured | 288.5 ns |  4.44 ns |  3.94 ns |  1.44 |    0.19 | 0.0072 |     120 B |          NA |
+| ZeroLog_Async_Enabled_Structured  | AsyncEnabledStructured | 238.7 ns | 15.94 ns | 46.24 ns |  1.19 |    0.28 |      - |         - |          NA |
+
+### Core suite (`XenoAtom.Logging` alone)
+
+Log calls in synchronous mode:
+
+{.table}
+| Method       |       Mean |     Error |    StdDev |   Gen0 | Allocated |
+|--------------|-----------:|----------:|----------:|-------:|----------:|
+| Disabled     |  0.6588 ns | 0.0069 ns | 0.0065 ns |      - |         - |
+| Text         | 38.1669 ns | 0.2368 ns | 0.1977 ns |      - |         - |
+| Interpolated | 77.7744 ns | 0.2358 ns | 0.2090 ns |      - |         - |
+| Properties   | 55.1731 ns | 0.2147 ns | 0.2008 ns |      - |         - |
+| BeginScope   | 39.0639 ns | 0.6445 ns | 0.7673 ns | 0.0129 |     216 B |
+| InScope      | 38.8037 ns | 0.0934 ns | 0.0729 ns |      - |         - |
+| Generated    | 48.4917 ns | 0.1044 ns | 0.0976 ns |      - |         - |
+| ThreeWriters | 39.4025 ns | 0.2290 ns | 0.2142 ns |      - |         - |
+
+Time per message when threads log without a pause. `AsyncBlock` includes the time to write all messages; `AsyncDrop`
+measures a queue that stays full and drops messages:
+
+{.table}
+| Method     | ThreadCount |     Mean |     Error |    StdDev |   Median | Allocated |
+|------------|-------------|---------:|----------:|----------:|---------:|----------:|
+| Sync       | 1           | 44.13 ns |  0.107 ns |  0.089 ns | 44.12 ns |         - |
+| AsyncBlock | 1           | 76.63 ns |  0.184 ns |  0.154 ns | 76.67 ns |         - |
+| AsyncDrop  | 1           | 11.11 ns |  0.029 ns |  0.027 ns | 11.11 ns |         - |
+| Sync       | 8           | 22.78 ns |  0.867 ns |  2.555 ns | 21.19 ns |         - |
+| AsyncBlock | 8           | 98.38 ns | 11.092 ns | 32.704 ns | 76.63 ns |         - |
+| AsyncDrop  | 8           | 16.78 ns |  0.356 ns |  0.951 ns | 16.38 ns |         - |
+
+Binary records and the writers for constrained systems:
+
+{.table}
+| Method       |      Mean |    Error |   StdDev | Allocated |
+|--------------|----------:|---------:|---------:|----------:|
+| LogAndEncode | 131.20 ns | 0.426 ns | 0.398 ns |         - |
+| MemoryWriter | 163.85 ns | 0.164 ns | 0.137 ns |         - |
+| AsyncWriter  | 121.86 ns | 0.278 ns | 0.232 ns |         - |
+| Read         |  65.64 ns | 0.354 ns | 0.331 ns |         - |
+| Dispatch     | 120.44 ns | 0.653 ns | 0.611 ns |         - |
 
 ## Project location
 
