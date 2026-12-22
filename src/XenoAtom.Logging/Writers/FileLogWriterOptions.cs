@@ -132,7 +132,8 @@ public sealed class FileLogWriterOptions
     /// </summary>
     /// <remarks>
     /// Defaults to <see cref="FileShare.Read"/>. Write sharing allows another process to corrupt the file; each process needs
-    /// its own log file.
+    /// its own log file. Only Windows refuses a second writer with <see cref="FileShare.Read"/>; on other systems, only
+    /// <see cref="FileShare.None"/> does.
     /// </remarks>
     public FileShare FileShare { get; set; } = FileShare.Read;
 

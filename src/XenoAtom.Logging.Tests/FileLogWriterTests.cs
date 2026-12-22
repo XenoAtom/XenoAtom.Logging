@@ -531,6 +531,7 @@ public class FileLogWriterTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // Other systems only lock a file opened with FileShare.None
     public void FileLogWriter_DefaultSharing_RejectsASecondWriter()
     {
         var filePath = Path.Combine(_tempDirectory, "exclusive.log");
@@ -538,6 +539,17 @@ public class FileLogWriterTests
         Assert.ThrowsExactly<IOException>(() =>
         {
             using var second = new FileLogWriter(filePath);
+        });
+    }
+
+    [TestMethod]
+    public void FileLogWriter_WithoutSharing_RejectsASecondWriter()
+    {
+        var options = new FileLogWriterOptions(Path.Combine(_tempDirectory, "locked.log")) { FileShare = FileShare.None };
+        using var first = new FileLogWriter(options);
+        Assert.ThrowsExactly<IOException>(() =>
+        {
+            using var second = new FileLogWriter(options);
         });
     }
 

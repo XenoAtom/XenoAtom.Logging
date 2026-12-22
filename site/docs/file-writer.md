@@ -35,8 +35,12 @@ LogManager.Initialize(config);
 By default, if `logs/app.log` already contains data when the writer starts, it is archived and a fresh
 `logs/app.log` is created. This avoids appending a new application run to the previous run's active log.
 
-Each process needs its own file. With the default `FileShare.Read`, others can read the active log but not write to it: a second
-writer on the same file fails to open it. `FileShare.ReadWrite` allows it, and both processes then overwrite each other.
+Each process needs its own file: two processes that write to the same one overwrite each other. What protects against it depends on
+the system:
+
+- On Windows, the default `FileShare.Read` lets others read the active log, and a second writer fails to open it.
+- On Linux and macOS, .NET locks a file only with `FileShare.None`. A second writer then fails to open it, and tools such as `tail`
+  can still read it. With any other value, nothing stops a second writer.
 
 ## Rolling and retention
 
