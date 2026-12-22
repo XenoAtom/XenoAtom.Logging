@@ -30,6 +30,9 @@ It includes a high-efficiency interpolated logging API, structured properties/sc
 - **Production file and JSON sinks**:
   - Rolling + retention (`FileLogWriter`, `JsonFileLogWriter`)
   - Failure policies and durability options
+- **Memory and async writers**:
+  - `MemoryLogWriter` keeps the latest messages in a fixed memory, and can replay them to another writer
+  - `AsyncLogWriter` gives a slow writer its own queue and thread
 - **Operational support**:
   - A failing writer affects neither the other writers nor the caller, and is reported to `LogManagerConfig.ErrorHandler`
   - `LogManager.Flush()`, and `LogManager.Shutdown()` that reports lost messages

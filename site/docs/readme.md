@@ -23,6 +23,7 @@ This section is organized as a practical map: start quickly, then go deeper by t
 - [Binary Records](records.md): store messages, send them to another process and dispatch them again.
 - [Filtering and Routing](filtering.md): logger hierarchy, writer fan-out, and filters.
 - [File and JSON Writers](file-writer.md): rolling files, retention, JSONL output, and failure handling.
+- [Memory and Async Writers](memory-async-writers.md): keep the latest messages in memory, and isolate slow writers.
 - [Flush, Shutdown and Failures](shutdown.md): when messages reach their destination, and what happens when a writer fails.
 - [Thread Safety](thread-safety.md): what is safe concurrently and what must be configured carefully.
 

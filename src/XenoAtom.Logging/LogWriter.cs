@@ -23,6 +23,7 @@ namespace XenoAtom.Logging;
 public abstract class LogWriter : IDisposable
 {
     private volatile FrozenFilters? _filters; // Snapshot used while logging, null without filters
+    private volatile bool _areFiltersFrozen;
     private volatile bool _needsFlush;
     private long _errorCount;
 
@@ -91,6 +92,48 @@ public abstract class LogWriter : IDisposable
     }
 
     /// <summary>
+    /// Gives a record to this writer only, whether logging is initialized or not.
+    /// </summary>
+    /// <param name="record">The record. The message has the logger name that the record contains.</param>
+    /// <returns><see langword="false"/> if the level or the filters of this writer reject it.</returns>
+    /// <remarks>
+    /// Use this method for records that this application stored, for example to show or to convert them. The writer must not be
+    /// disposed during the call. An exception of the writer reaches the caller. To give a record to all the writers of a logger, use
+    /// <see cref="Logger.Dispatch(LogRecord, LogProperties)"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read"/>.</exception>
+    public bool Dispatch(LogRecord record)
+    {
+        record.ThrowIfDefault();
+        if (record.Level < MinimumLevel)
+        {
+            return false;
+        }
+
+        if (!_areFiltersFrozen)
+        {
+            FreezeFilters();
+        }
+
+        var name = LogStringCache.GetString(record.LoggerName);
+        var logger = string.IsNullOrWhiteSpace(name) ? LogManager.InternalLogger : LogManager.GetLogger(name);
+        var thread = LogThreadState.Current;
+        var message = thread.RentMessage();
+        var previousDepth = thread.Depth;
+        try
+        {
+            message.Initialize(thread, logger, record, default);
+            thread.Depth = previousDepth + 1;
+            return LogInternal(new LogMessage(message));
+        }
+        finally
+        {
+            thread.Depth = previousDepth;
+            thread.ReturnMessage(message);
+        }
+    }
+
+    /// <summary>
     /// Called when a batch of messages ends, if this writer received at least one message of the batch.
     /// </summary>
     /// <remarks>
@@ -102,10 +145,18 @@ public abstract class LogWriter : IDisposable
     protected internal virtual void OnBatchCompleted() => Flush();
 
     /// <summary>
-    /// Takes a snapshot of the filters, called by <see cref="LogManager"/> when a configuration is applied.
+    /// Takes a snapshot of the filters.
     /// </summary>
     internal void FreezeFilters()
-        => _filters = AcceptFilters.Count > 0 || RejectFilters.Count > 0 ? new FrozenFilters([.. AcceptFilters], [.. RejectFilters]) : null;
+    {
+        _filters = AcceptFilters.Count > 0 || RejectFilters.Count > 0 ? new FrozenFilters([.. AcceptFilters], [.. RejectFilters]) : null;
+        _areFiltersFrozen = true;
+    }
+
+    /// <summary>
+    /// Prepares this writer for the configuration that is being applied.
+    /// </summary>
+    internal virtual void Configure(LogMessageProcessor processor) => FreezeFilters();
 
     internal void IncrementErrorCount() => Interlocked.Increment(ref _errorCount);
 
@@ -137,16 +188,17 @@ public abstract class LogWriter : IDisposable
     /// Logs a message taking into account the level of this writer and the filters.
     /// </summary>
     /// <param name="logMessage">The message to log</param>
-    internal void LogInternal(LogMessage logMessage)
+    /// <returns><see langword="false"/> if the message was rejected.</returns>
+    internal bool LogInternal(LogMessage logMessage)
     {
         if (logMessage.Level < MinimumLevel)
         {
-            return;
+            return false;
         }
 
         if (_filters is { } filters && !filters.Accepts(logMessage))
         {
-            return;
+            return false;
         }
 
         if (!_needsFlush)
@@ -155,6 +207,7 @@ public abstract class LogWriter : IDisposable
         }
 
         Log(logMessage);
+        return true;
     }
 
     private sealed class FrozenFilters(LogFilter[] acceptFilters, LogFilter[] rejectFilters)

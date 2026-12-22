@@ -122,11 +122,11 @@ internal sealed class LogMessageQueueWorker
     /// <summary>
     /// Gets a message to fill, or counts a dropped message when the queue is full.
     /// </summary>
-    public bool TryRent(LogThreadState thread, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
+    public bool TryRent(int nestingDepth, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
     {
         // Checked before formatting to make a drop cheap. A blocking caller waits only once the message is ready.
-        if (thread.Depth >= LogThreadState.MaxNestingDepth ||
-            (!IsBlocking(overflowMode, thread.Depth) && !_queue.HasRoom(GetLimit(level))))
+        if (nestingDepth >= LogThreadState.MaxNestingDepth ||
+            (!IsBlocking(overflowMode, nestingDepth) && !_queue.HasRoom(GetLimit(level))))
         {
             CountDrop(overflowMode);
             message = null;

@@ -50,7 +50,7 @@ internal abstract class LogMessageProcessor
     /// <summary>
     /// Makes a message tell that messages were dropped.
     /// </summary>
-    protected void InitializeDropNotice(LogMessageInternal message, long droppedCount)
+    internal void InitializeDropNotice(LogMessageInternal message, long droppedCount)
     {
         message.Initialize(
             LogThreadState.Current,

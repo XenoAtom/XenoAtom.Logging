@@ -13,6 +13,15 @@ internal sealed class LogErrorReporter(Func<Action<LogError>?> getHandler)
 
     public long Count => Interlocked.Read(ref _count);
 
+    /// <summary>
+    /// Counts an error that another reporter already counted for its writer, and forwards it.
+    /// </summary>
+    public void Forward(LogError error)
+    {
+        Interlocked.Increment(ref _count);
+        getHandler()?.Invoke(error);
+    }
+
     public void Report(LogWriter? writer, LogErrorKind kind, Exception exception)
     {
         Interlocked.Increment(ref _count);

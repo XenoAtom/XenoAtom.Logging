@@ -25,6 +25,8 @@ public readonly ref struct LogMessage
         _internalMessage = message;
     }
 
+    internal LogMessageInternal Internal => _internalMessage;
+
     /// <summary>
     /// Gets the logger that emitted this message.
     /// </summary>

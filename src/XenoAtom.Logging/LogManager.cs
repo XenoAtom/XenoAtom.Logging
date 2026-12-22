@@ -334,7 +334,7 @@ public sealed class LogManager
             {
                 if (writers.Add(writerConfig.Writer))
                 {
-                    writerConfig.Writer.FreezeFilters();
+                    writerConfig.Writer.Configure(_processor);
                 }
             }
         }

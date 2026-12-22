@@ -165,6 +165,31 @@ internal sealed class LogMessageInternal
     }
 
     /// <summary>
+    /// Makes this message a copy of another one, for a queue that outlives it.
+    /// </summary>
+    public void Initialize(LogMessageInternal source)
+    {
+        NestingDepth = source.NestingDepth;
+        Logger = source.Logger;
+        Level = source.Level;
+        Timestamp = source.Timestamp;
+        MonotonicTime = source.MonotonicTime;
+        SequenceId = source.SequenceId;
+        Scope = source.Scope;
+        EventId = source.EventId;
+        Attachment = source.Attachment;
+        MessageTemplate = source.MessageTemplate;
+        IsMarkup = source.IsMarkup;
+        _thread = source._thread;
+        _recordThreadId = source._recordThreadId;
+        _recordThreadName = source._recordThreadName;
+        _exceptionText = source._exceptionText;
+        _properties.AddRange(source._properties);
+        EnsureTextCapacity(Math.Max(DefaultTextCapacity, source._textLength));
+        AppendText(source.Text);
+    }
+
+    /// <summary>
     /// Clears the content and keeps the buffers.
     /// </summary>
     public void Reset()

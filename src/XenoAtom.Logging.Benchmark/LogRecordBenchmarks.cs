@@ -3,6 +3,7 @@
 // See license.txt file in the project root for full license information.
 
 using BenchmarkDotNet.Attributes;
+using XenoAtom.Logging.Writers;
 using XenoLogger = XenoAtom.Logging.Logger;
 using XenoLogLevel = XenoAtom.Logging.LogLevel;
 using XenoLogManager = XenoAtom.Logging.LogManager;
@@ -21,6 +22,13 @@ public class LogRecordBenchmarks
     [GlobalSetup(Targets = [nameof(LogAndEncode)])]
     public void SetupEncoding() => Initialize(new EncodingWriter());
 
+    [GlobalSetup(Targets = [nameof(MemoryWriter)])]
+    public void SetupMemoryWriter() => Initialize(new MemoryLogWriter());
+
+    [GlobalSetup(Targets = [nameof(AsyncWriter)])]
+    public void SetupAsyncWriter()
+        => Initialize(new AsyncLogWriter(new NullWriter(), new AsyncLogWriterOptions { OverflowMode = LoggerOverflowMode.Block }));
+
     [GlobalSetup(Targets = [nameof(Read), nameof(Dispatch)])]
     public void SetupReading()
     {
@@ -38,6 +46,14 @@ public class LogRecordBenchmarks
     [Benchmark]
     [BenchmarkCategory("CoreRecord")]
     public void LogAndEncode() => LogMessage();
+
+    [Benchmark]
+    [BenchmarkCategory("CoreRecord")]
+    public void MemoryWriter() => LogMessage();
+
+    [Benchmark]
+    [BenchmarkCategory("CoreRecord")]
+    public void AsyncWriter() => LogMessage();
 
     [Benchmark]
     [BenchmarkCategory("CoreRecord")]

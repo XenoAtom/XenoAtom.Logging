@@ -10,6 +10,7 @@ doc:
   - {path: records.md, title: "<i class='bi bi-file-binary' aria-hidden='true'></i> Binary Records"}
   - {path: filtering.md, title: "<i class='bi bi-funnel' aria-hidden='true'></i> Filtering"}
   - {path: file-writer.md, title: "<i class='bi bi-file-earmark-text' aria-hidden='true'></i> File Writers"}
+  - {path: memory-async-writers.md, title: "<i class='bi bi-memory' aria-hidden='true'></i> Memory and Async Writers"}
   - {path: terminal.md, title: "<i class='bi bi-terminal' aria-hidden='true'></i> Terminal"}
   - {path: terminal-visuals.md, title: "<i class='bi bi-display' aria-hidden='true'></i> Terminal Visuals"}
   - {path: thread-safety.md, title: "<i class='bi bi-shield-check' aria-hidden='true'></i> Thread Safety"}
