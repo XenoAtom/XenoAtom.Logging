@@ -12,6 +12,8 @@ namespace XenoAtom.Logging.Helpers;
 /// </summary>
 public ref struct LogEncoderBuffer
 {
+    private const int MaxLengthWithoutCount = 16 * 1024;
+
     private byte[]? _byteBuffer;
 
     /// <summary>
@@ -20,18 +22,30 @@ public ref struct LogEncoderBuffer
     /// <param name="text">The text to encode.</param>
     /// <param name="encoding">The target encoding.</param>
     /// <returns>A span over the encoded bytes.</returns>
-    public ReadOnlySpan<byte> Encode(ReadOnlySpan<char> text, Encoding encoding)
+    public ReadOnlySpan<byte> Encode(ReadOnlySpan<char> text, Encoding encoding) => Encode(text, default, encoding);
+
+    /// <summary>
+    /// Encodes a text and its end of line into consecutive bytes using the specified <paramref name="encoding"/>.
+    /// </summary>
+    /// <param name="text">The text to encode.</param>
+    /// <param name="newLine">The end of line to encode after the text.</param>
+    /// <param name="encoding">The target encoding.</param>
+    /// <returns>A span over the encoded bytes, valid until the next call or the disposal of this instance.</returns>
+    public ReadOnlySpan<byte> Encode(ReadOnlySpan<char> text, ReadOnlySpan<char> newLine, Encoding encoding)
     {
-        var byteBuffer = _byteBuffer;
-        var byteCount = encoding.GetByteCount(text);
-        if (byteBuffer is not null && byteBuffer.Length < byteCount)
+        // Counting bytes reads the whole text, so it is only done for long ones
+        var capacity = text.Length <= MaxLengthWithoutCount
+            ? encoding.GetMaxByteCount(text.Length) + encoding.GetMaxByteCount(newLine.Length)
+            : checked(encoding.GetByteCount(text) + encoding.GetByteCount(newLine));
+        if (_byteBuffer is { } previousBuffer && previousBuffer.Length < capacity)
         {
-            ArrayPool<byte>.Shared.Return(byteBuffer);
-            byteBuffer = null;
+            _byteBuffer = null;
+            ArrayPool<byte>.Shared.Return(previousBuffer);
         }
-        byteBuffer ??= ArrayPool<byte>.Shared.Rent(byteCount);
-        encoding.GetBytes(text, byteBuffer);
-        _byteBuffer = byteBuffer;
+
+        var byteBuffer = _byteBuffer ??= ArrayPool<byte>.Shared.Rent(capacity);
+        var byteCount = encoding.GetBytes(text, byteBuffer);
+        byteCount += encoding.GetBytes(newLine, byteBuffer.AsSpan(byteCount));
         return new ReadOnlySpan<byte>(byteBuffer, 0, byteCount);
     }
 

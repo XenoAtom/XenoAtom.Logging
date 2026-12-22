@@ -12,6 +12,8 @@ namespace XenoAtom.Logging.Helpers;
 /// </summary>
 public ref struct LogFormatterBuffer
 {
+    private const int MaxBufferSize = 1 << 30;
+
     private byte[]? _charBuffer;
 
     internal const int DefaultFormatterBufferSize = 16384;
@@ -22,28 +24,29 @@ public ref struct LogFormatterBuffer
     /// <param name="logMessage">The message to format.</param>
     /// <param name="formatter">The formatter used to render text.</param>
     /// <param name="segments">Associated formatting segments.</param>
-    /// <returns>A span over the formatted characters.</returns>
+    /// <returns>A span over the formatted characters, valid until the next call or the disposal of this instance.</returns>
+    /// <exception cref="InvalidOperationException">The formatter needs more than 512 million characters.</exception>
     public ReadOnlySpan<char> Format(LogMessage logMessage, LogFormatter formatter, ref LogMessageFormatSegments segments)
     {
-        _charBuffer ??= ArrayPool<byte>.Shared.Rent(DefaultFormatterBufferSize);
-        var buffer = _charBuffer;
-        Span<byte> span = buffer;
-        int charsWritten;
         while (true)
         {
+            var buffer = _charBuffer ??= ArrayPool<byte>.Shared.Rent(DefaultFormatterBufferSize);
+            var chars = MemoryMarshal.Cast<byte, char>(buffer.AsSpan());
             segments.Reset();
-            if (formatter.TryFormat(logMessage, MemoryMarshal.Cast<byte, char>(span), out charsWritten, ref segments))
+            if (formatter.TryFormat(logMessage, chars, out var charsWritten, ref segments))
             {
-                break;
+                return chars[..charsWritten];
             }
 
-            ArrayPool<byte>.Shared.Return(buffer);
-            buffer = ArrayPool<byte>.Shared.Rent(span.Length * 2);
-            span = buffer;
-        }
+            if (buffer.Length >= MaxBufferSize)
+            {
+                throw new InvalidOperationException($"{formatter.GetType()} did not format a message into {chars.Length} characters.");
+            }
 
-        _charBuffer = buffer;
-        return MemoryMarshal.Cast<byte, char>(span).Slice(0, charsWritten);
+            _charBuffer = null;
+            ArrayPool<byte>.Shared.Return(buffer);
+            _charBuffer = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+        }
     }
 
     /// <summary>

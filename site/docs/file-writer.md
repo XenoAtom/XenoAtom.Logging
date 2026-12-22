@@ -94,6 +94,9 @@ Guidelines:
 - Return a file **name**, not a path.
 - Keep names in the same directory as the active file.
 - Include `context.Sequence` (or allow suffixing) to avoid collisions in multi-process scenarios.
+- Start the name with `context.BaseFileName` and a dot, and end it with `context.Extension`: retention deletes the files with such
+  names, sorted by name. Another log in the same directory must not match, as `app.web.log` would for `app.log`. The default names do
+  not have this restriction.
 
 ## JSON-lines logging
 
@@ -177,6 +180,9 @@ Modes:
 - `Throw`: report I/O failures to `LogManagerConfig.ErrorHandler`.
 - `Ignore`: drop the failed write.
 - `Retry`: retry, then report the failure like `Throw` when retries are exhausted.
+
+If the file cannot be archived, the writer reports it, continues to write to the same file and tries again after one second: no message is
+lost.
 
 ## Operational guidance
 

@@ -114,7 +114,7 @@ public sealed class StreamLogWriter : LogWriter
                 span = strippedBuffer.AsSpan(0, charsWritten);
             }
 
-            Write(logMessage.Level, span, in segments);
+            Write(span);
         }
         finally
         {
@@ -130,22 +130,15 @@ public sealed class StreamLogWriter : LogWriter
     /// <summary>
     /// Writes formatted text to the destination stream.
     /// </summary>
-    /// <param name="level">The log level of the message.</param>
-    /// <param name="text">The formatted log text.</param>
-    /// <param name="segments">Optional semantic segments for the formatted text.</param>
-    private void Write(LogLevel level, ReadOnlySpan<char> text, in LogMessageFormatSegments segments)
+    private void Write(ReadOnlySpan<char> text)
     {
         using var encoderBuffer = new LogEncoderBuffer();
-        var byteSpan = encoderBuffer.Encode(text, Encoding);
+        var entryBytes = encoderBuffer.Encode(text, NewLine, Encoding);
         lock (_syncObject)
         {
             ThrowIfDisposed();
-            Stream.Write(byteSpan);
-            if (NewLine.Length > 0)
-            {
-                var newLineBytes = encoderBuffer.Encode(NewLine.AsSpan(), Encoding);
-                Stream.Write(newLineBytes);
-            }
+            // A single write, so that an entry is never without its end of line
+            Stream.Write(entryBytes);
 
             if (AutoFlush)
             {
@@ -179,10 +172,16 @@ public sealed class StreamLogWriter : LogWriter
             }
 
             _disposed = true;
-            Stream.Flush();
-            if (_ownsStream)
+            try
             {
-                Stream.Dispose();
+                Stream.Flush();
+            }
+            finally
+            {
+                if (_ownsStream)
+                {
+                    Stream.Dispose();
+                }
             }
         }
     }

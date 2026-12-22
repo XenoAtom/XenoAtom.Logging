@@ -169,6 +169,22 @@ public class StreamLogWriterTests
         Assert.IsTrue(stream.FlushCount >= 2, $"Expected at least one flush per write. Actual flush count: {stream.FlushCount}.");
     }
 
+    [TestMethod]
+    public void StreamLogWriter_WritesEntryAtOnce_AndClosesStreamEvenIfFlushFails()
+    {
+        var stream = new FailingFlushStream();
+        var writer = new StreamLogWriter(stream, ownsStream: true) { NewLine = "\n" };
+        LogManager.Initialize(CreateConfig(writer));
+        LogManager.GetLogger("Tests.Stream.Single").Info("one");
+        LogManager.GetLogger("Tests.Stream.Single").Info(new string('é', 40_000));
+
+        Assert.HasCount(2, stream.Writes);
+        Assert.IsTrue(stream.Writes.All(static x => x.EndsWith('\n')));
+        Assert.EndsWith("é\n", stream.Writes[1]);
+        LogManager.Shutdown();
+        Assert.IsTrue(stream.IsDisposed);
+    }
+
     private static LogManagerConfig CreateConfig(LogWriter writer)
     {
         return new LogManagerConfig
@@ -213,6 +229,19 @@ public class StreamLogWriterTests
             var copy = buffer.ToArray();
             Write(copy, 0, copy.Length);
         }
+    }
+
+    private sealed class FailingFlushStream : MemoryStream
+    {
+        public List<string> Writes { get; } = [];
+
+        public bool IsDisposed { get; private set; }
+
+        public override void Write(ReadOnlySpan<byte> buffer) => Writes.Add(Encoding.UTF8.GetString(buffer));
+
+        public override void Flush() => throw new IOException("Synthetic test failure.");
+
+        protected override void Dispose(bool disposing) => IsDisposed = true;
     }
 
     private sealed class FlushTrackingStream : MemoryStream

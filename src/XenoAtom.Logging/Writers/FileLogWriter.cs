@@ -4,6 +4,7 @@
 
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using XenoAtom.Logging.Formatters;
 using XenoAtom.Logging.Helpers;
@@ -19,6 +20,8 @@ namespace XenoAtom.Logging.Writers;
 /// </remarks>
 public class FileLogWriter : LogWriter
 {
+    private const int FailedRollRetryDelayInMilliseconds = 1000;
+
     private readonly object _syncObject = new();
     private readonly string _filePath;
     private readonly string _directoryPath;
@@ -39,11 +42,11 @@ public class FileLogWriter : LogWriter
     private readonly Action<FileLogWriterFailureContext>? _failureHandler;
     private readonly int _retryCount;
     private readonly TimeSpan _retryDelay;
-    private readonly byte[] _newLineBytes;
 
     private FileStream? _stream;
     private long _currentFileLength;
     private long _currentIntervalKey;
+    private long _nextRollAttempt = long.MinValue;
     private bool _disposed;
 
     /// <summary>
@@ -101,7 +104,6 @@ public class FileLogWriter : LogWriter
         Encoding = options.Encoding;
         NewLine = options.NewLine;
         Formatter = options.Formatter;
-        _newLineBytes = Encoding.GetBytes(NewLine);
 
         _fileSizeLimitBytes = options.FileSizeLimitBytes;
         _rollingInterval = options.RollingInterval;
@@ -119,14 +121,15 @@ public class FileLogWriter : LogWriter
         _retryCount = options.RetryCount;
         _retryDelay = options.RetryDelay;
 
-        _stream = OpenFileStream(append: true);
+        _stream = OpenFileStream();
         _currentFileLength = _stream.Length;
-        _currentIntervalKey = GetIntervalKey(DateTime.UtcNow, _rollingInterval);
-
         if (options.RollOnStartup && _currentFileLength > 0)
         {
-            RollFile(GetStartupArchiveTimestamp());
+            RollOnStartup();
         }
+
+        // The content that remains can be of a previous interval
+        _currentIntervalKey = GetIntervalKey(_currentFileLength > 0 ? File.GetLastWriteTimeUtc(_filePath) : DateTime.UtcNow, _rollingInterval);
     }
 
     /// <summary>
@@ -216,9 +219,15 @@ public class FileLogWriter : LogWriter
             _disposed = true;
             if (_stream is { } stream)
             {
-                FlushStream(stream, _flushToDisk);
-                stream.Dispose();
                 _stream = null;
+                try
+                {
+                    FlushStream(stream, _flushToDisk);
+                }
+                finally
+                {
+                    stream.Dispose();
+                }
             }
         }
     }
@@ -257,9 +266,10 @@ public class FileLogWriter : LogWriter
     private void WriteEntry(DateTime timestamp, ReadOnlySpan<char> text)
     {
         using var encoderBuffer = new LogEncoderBuffer();
-        var entryBytes = encoderBuffer.Encode(text, Encoding);
-        var totalBytes = checked(entryBytes.Length + _newLineBytes.Length);
+        var entryBytes = encoderBuffer.Encode(text, NewLine, Encoding);
 
+        Exception? rollException = null;
+        var isWritten = false;
         var attempt = 0;
         while (true)
         {
@@ -270,21 +280,26 @@ public class FileLogWriter : LogWriter
                     ThrowIfDisposed();
                     EnsureStream();
 
-                    RollIfNeededByInterval(timestamp);
-                    RollIfNeededBySize(totalBytes, timestamp);
+                    if (!isWritten)
+                    {
+                        // A file that cannot be rolled continues to receive messages
+                        rollException = RollIfNeeded(entryBytes.Length, timestamp);
 
-                    _stream!.Write(entryBytes);
-                    _stream.Write(_newLineBytes);
-                    _currentFileLength += totalBytes;
+                        // A single write, so that an entry is never without its end of line
+                        _stream!.Write(entryBytes);
+                        _currentFileLength += entryBytes.Length;
+                        isWritten = true;
+                    }
 
                     if (_autoFlush)
                     {
                         FlushStream(_stream!, _flushToDisk);
                     }
                 }
-                return;
+
+                break;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (IsFileFailure(exception))
             {
                 attempt++;
                 var shouldRetry = _failureMode == FileLogWriterFailureMode.Retry && attempt <= _retryCount;
@@ -312,73 +327,100 @@ public class FileLogWriter : LogWriter
                 }
             }
         }
+
+        if (rollException is not null)
+        {
+            _failureHandler?.Invoke(new FileLogWriterFailureContext(_filePath, 1, rollException, false));
+            if (_failureMode != FileLogWriterFailureMode.Ignore || !IsFileFailure(rollException))
+            {
+                ExceptionDispatchInfo.Throw(rollException);
+            }
+        }
     }
 
-    private void RollIfNeededByInterval(DateTime timestamp)
-    {
-        if (_rollingInterval == FileRollingInterval.None)
-        {
-            return;
-        }
+    private static bool IsFileFailure(Exception exception) => exception is IOException or UnauthorizedAccessException;
 
+    private void RollOnStartup()
+    {
+        try
+        {
+            RollFile(GetStartupArchiveTimestamp());
+        }
+        catch (Exception exception)
+        {
+            if (_failureMode != FileLogWriterFailureMode.Throw && IsFileFailure(exception))
+            {
+                // Continue the existing file
+                _failureHandler?.Invoke(new FileLogWriterFailureContext(_filePath, 1, exception, false));
+                return;
+            }
+
+            _stream?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Archives the current file if its interval ended or if an entry does not fit into it.
+    /// </summary>
+    /// <returns>The exception that prevented it, or <see langword="null"/>.</returns>
+    private Exception? RollIfNeeded(int entryLength, DateTime timestamp)
+    {
         var intervalKey = GetIntervalKey(timestamp, _rollingInterval);
         if (_currentFileLength == 0)
         {
             _currentIntervalKey = intervalKey;
-            return;
+            return null;
         }
 
-        if (intervalKey != _currentIntervalKey)
+        if (intervalKey < _currentIntervalKey)
+        {
+            // This is a message that waited or a record of another day, unless the clock of the system was set back
+            intervalKey = Math.Min(GetIntervalKey(DateTime.UtcNow, _rollingInterval), _currentIntervalKey);
+        }
+
+        var isDue = intervalKey != _currentIntervalKey || _currentFileLength + entryLength > _fileSizeLimitBytes;
+        if (!isDue || Environment.TickCount64 < _nextRollAttempt)
+        {
+            return null;
+        }
+
+        try
         {
             RollFile(timestamp);
             _currentIntervalKey = intervalKey;
+            return null;
         }
-    }
-
-    private void RollIfNeededBySize(int messageByteLength, DateTime timestamp)
-    {
-        var fileSizeLimitBytes = _fileSizeLimitBytes;
-        if (!fileSizeLimitBytes.HasValue || _currentFileLength == 0)
+        catch (Exception exception)
         {
-            return;
+            _nextRollAttempt = Environment.TickCount64 + FailedRollRetryDelayInMilliseconds;
+            return exception;
         }
-
-        if (_currentFileLength + messageByteLength <= fileSizeLimitBytes.Value)
-        {
-            return;
-        }
-
-        RollFile(timestamp);
-        _currentIntervalKey = GetIntervalKey(timestamp, _rollingInterval);
     }
 
     private void RollFile(DateTime timestamp)
     {
-        var previousStream = _stream;
-        if (previousStream is not null)
+        if (_stream is { } previousStream)
         {
+            // If this fails, the stream stays open because it still contains messages
             FlushStream(previousStream, _flushToDisk);
+            _stream = null;
             previousStream.Dispose();
         }
 
-        _stream = null;
-
+        bool isArchived;
         try
         {
-            if (TryMoveCurrentFileToArchive(timestamp))
-            {
-                ApplyRetentionPolicy();
-            }
-
-            _stream = OpenFileStream(append: false);
-            _currentFileLength = 0;
+            isArchived = TryMoveCurrentFileToArchive(timestamp);
         }
-        catch
+        finally
         {
-            _stream = null;
-            _stream = OpenFileStream(append: true);
-            _currentFileLength = _stream.Length;
-            throw;
+            EnsureStream();
+        }
+
+        if (isArchived)
+        {
+            ApplyRetentionPolicy();
         }
     }
 
@@ -466,6 +508,12 @@ public class FileLogWriter : LogWriter
 
         var pattern = $"{_archiveFileNamePrefix}.*{_archiveFileExtension}";
         var files = Directory.GetFiles(_directoryPath, pattern, SearchOption.TopDirectoryOnly);
+        if (_archiveFileNameFormatter is null)
+        {
+            // The pattern for app.log also matches app.web.log, which is another log
+            files = Array.FindAll(files, IsDefaultArchiveFileName);
+        }
+
         if (files.Length <= retainedFileCountLimit.Value)
         {
             return;
@@ -473,10 +521,29 @@ public class FileLogWriter : LogWriter
 
         Array.Sort(files, static (left, right) => string.CompareOrdinal(right, left));
 
+        Exception? firstException = null;
         for (var index = retainedFileCountLimit.Value; index < files.Length; index++)
         {
-            File.Delete(files[index]);
+            try
+            {
+                File.Delete(files[index]);
+            }
+            catch (Exception exception) when (IsFileFailure(exception))
+            {
+                firstException ??= exception;
+            }
         }
+
+        if (firstException is not null)
+        {
+            ExceptionDispatchInfo.Throw(firstException);
+        }
+    }
+
+    private bool IsDefaultArchiveFileName(string archivePath)
+    {
+        var stamp = Path.GetFileName(archivePath.AsSpan())[(_archiveFileNamePrefix.Length + 1)..];
+        return !stamp.IsEmpty && char.IsAsciiDigit(stamp[0]);
     }
 
     private DateTime GetStartupArchiveTimestamp()
@@ -506,11 +573,11 @@ public class FileLogWriter : LogWriter
         };
     }
 
-    private FileStream OpenFileStream(bool append)
+    private FileStream OpenFileStream()
     {
         return new FileStream(
             _filePath,
-            append ? FileMode.Append : FileMode.Create,
+            FileMode.Append,
             FileAccess.Write,
             _fileShare,
             _fileBufferSize,
@@ -532,7 +599,7 @@ public class FileLogWriter : LogWriter
             return;
         }
 
-        _stream = OpenFileStream(append: true);
+        _stream = OpenFileStream();
         _currentFileLength = _stream.Length;
     }
 

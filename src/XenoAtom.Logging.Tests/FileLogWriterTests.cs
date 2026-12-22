@@ -333,6 +333,117 @@ public class FileLogWriterTests
     }
 
     [TestMethod]
+    [DataRow(FileLogWriterFailureMode.Throw, 1)]
+    [DataRow(FileLogWriterFailureMode.Retry, 1)]
+    [DataRow(FileLogWriterFailureMode.Ignore, 0)]
+    public void FileLogWriter_FailedRoll_DoesNotLoseMessages(FileLogWriterFailureMode failureMode, int expectedErrorCount)
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        var failures = new List<FileLogWriterFailureContext>();
+        var writer = new SyntheticFailureFileLogWriter(
+            new FileLogWriterOptions(filePath) { FileSizeLimitBytes = 1, FailureMode = failureMode, FailureHandler = failures.Add });
+        LogManager.Initialize(CreateConfig(writer));
+        var logger = LogManager.GetLogger("Tests.File.FailedRoll");
+
+        logger.Info("first");
+        writer.FailNextFlush();
+        logger.Info("second");
+        logger.Info("third");
+        LogManager.Shutdown();
+
+        Assert.HasCount(1, failures);
+        Assert.AreEqual(expectedErrorCount, writer.ErrorCount);
+        // The roll is not attempted again right away
+        var lines = File.ReadAllLines(filePath);
+        Assert.HasCount(3, lines);
+        Assert.EndsWith("third", lines[2]);
+    }
+
+    [TestMethod]
+    public void FileLogWriter_RetriedFlush_DoesNotDuplicateMessage()
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        var writer = new SyntheticFailureFileLogWriter(
+            new FileLogWriterOptions(filePath) { AutoFlush = true, FailureMode = FileLogWriterFailureMode.Retry, RetryDelay = TimeSpan.Zero });
+        LogManager.Initialize(CreateConfig(writer));
+
+        writer.FailNextFlush();
+        LogManager.GetLogger("Tests.File.Retry").Info("once");
+        LogManager.Shutdown();
+
+        Assert.HasCount(1, File.ReadAllLines(filePath));
+        Assert.AreEqual(0, writer.ErrorCount);
+    }
+
+    [TestMethod]
+    public void FileLogWriter_FailedFlush_StillClosesFile()
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        var writer = new SyntheticFailureFileLogWriter(new FileLogWriterOptions(filePath) { FileShare = FileShare.None });
+        writer.FailNextFlush();
+        Assert.ThrowsExactly<IOException>(writer.Dispose);
+
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    [TestMethod]
+    public void FileLogWriter_Retention_KeepsFilesOfOtherLogs()
+    {
+        string[] otherLogs = ["app.web.log", "app.web.2026-01-01-00_00_00_000.log", "application.log"];
+        foreach (var name in otherLogs)
+        {
+            File.WriteAllText(Path.Combine(_tempDirectory, name), name);
+        }
+
+        var writer = new FileLogWriter(new FileLogWriterOptions(Path.Combine(_tempDirectory, "app.log")) { FileSizeLimitBytes = 1, RetainedFileCountLimit = 0 });
+        LogManager.Initialize(CreateConfig(writer));
+        var logger = LogManager.GetLogger("Tests.File.Retention.Others");
+        logger.Info("first");
+        logger.Info("second");
+        LogManager.Shutdown();
+
+        CollectionAssert.AreEquivalent(
+            (string[])["app.log", .. otherLogs],
+            Directory.GetFiles(_tempDirectory).Select(Path.GetFileName).ToArray());
+    }
+
+    [TestMethod]
+    public void FileLogWriter_OlderMessages_DoNotRollByInterval()
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        var now = DateTimeOffset.UtcNow;
+        var timeProvider = new MutableTimeProvider(now);
+        var config = CreateConfig(new FileLogWriter(new FileLogWriterOptions(filePath) { RollingInterval = FileRollingInterval.Daily }));
+        config.TimeProvider = timeProvider;
+        LogManager.Initialize(config);
+        var logger = LogManager.GetLogger("Tests.File.OlderMessages");
+        for (var i = 0; i < 6; i++)
+        {
+            timeProvider.SetUtcNow(now.AddDays(i % 2 == 0 ? 0 : -3));
+            logger.Info("message");
+        }
+
+        LogManager.Shutdown();
+        Assert.HasCount(6, File.ReadAllLines(Directory.GetFiles(_tempDirectory).Single()));
+    }
+
+    [TestMethod]
+    public void FileLogWriter_ContinuedFileOfPreviousDay_Rolls()
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        File.WriteAllText(filePath, "old");
+        File.SetLastWriteTimeUtc(filePath, DateTime.UtcNow.AddDays(-2));
+
+        LogManager.Initialize(CreateConfig(new FileLogWriter(
+            new FileLogWriterOptions(filePath) { RollOnStartup = false, RollingInterval = FileRollingInterval.Daily })));
+        LogManager.GetLogger("Tests.File.PreviousDay").Info("new");
+        LogManager.Shutdown();
+
+        Assert.EndsWith("new", File.ReadAllLines(filePath).Single());
+        Assert.HasCount(2, Directory.GetFiles(_tempDirectory));
+    }
+
+    [TestMethod]
     public void FileLogWriter_ArchiveTimestampMode_UsesConfiguredClock()
     {
         var fixedUtcTime = new DateTimeOffset(2026, 02, 08, 11, 22, 33, TimeSpan.Zero);
