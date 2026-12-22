@@ -152,9 +152,10 @@ public sealed class MemoryLogWriter : LogWriter
     /// <returns>The number of messages, including those that the level or the filters of the writer reject.</returns>
     /// <remarks>
     /// To lose nothing when a writer becomes available after the start of a program, add it to the configuration, call
-    /// <see cref="LogManagerConfig.ApplyChanges"/>, then this method. A message logged between these two calls can be written
-    /// twice, with the same <see cref="LogMessage.SequenceId"/>, and new messages can be written between the replayed ones. The
-    /// writer must not be disposed during the call.
+    /// <see cref="LogManagerConfig.ApplyChanges"/>, then <see cref="LogManager.Flush()"/>, then this method. The flush waits for the
+    /// messages logged before the change that are not in memory yet, and must return <see langword="true"/>. A message logged after
+    /// the change can be written twice, with the same <see cref="LogMessage.SequenceId"/>, and new messages can be written between
+    /// the replayed ones. The writer must not be disposed during the call.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="writer"/> is this writer.</exception>

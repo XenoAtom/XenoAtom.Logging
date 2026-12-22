@@ -38,11 +38,13 @@ A program can log before it knows where to write, for example before a disk is m
 var file = new FileLogWriter("/data/logs/app.log");
 config.RootLogger.Writers.Add(file);
 config.ApplyChanges();
+LogManager.Flush();
 memory.ReplayTo(file);
 ```
 
-No message is lost if `OverwrittenCount` is zero. New messages can be written between the replayed ones. A message logged between
-the last two calls can be written twice, with the same `SequenceId`.
+`Flush` waits for the messages that were logged before the change and are not in memory yet: without it, the file would miss them.
+No message is lost if it returns `true` and if `OverwrittenCount` is zero. New messages can be written between the replayed ones. A
+message logged between `ApplyChanges` and `ReplayTo` can be written twice, with the same `SequenceId`.
 
 `ReplayTo` calls `LogWriter.Dispatch` for each record. This method gives a record to one writer only, while
 [`Logger.Dispatch`](records.md#dispatch-a-record) gives it to all the writers of a logger.

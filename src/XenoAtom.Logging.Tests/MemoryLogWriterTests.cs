@@ -163,6 +163,55 @@ public class MemoryLogWriterTests
         Assert.AreEqual(1, target.Count);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ReplayTo_LosesNothing_WhenAWriterIsAddedWhileOthersLog(bool isAsync)
+    {
+        const int threadCount = 4;
+        const int messageCount = 1000;
+        for (var round = 0; round < 10; round++)
+        {
+            using var memory = new MemoryLogWriter();
+            var config = new LogManagerConfig { OverflowMode = LoggerOverflowMode.Block, RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { memory } } };
+            if (isAsync)
+            {
+                LogManager.InitializeForAsync(config);
+            }
+            else
+            {
+                LogManager.Initialize(config);
+            }
+
+            var logger = LogManager.GetLogger("Tests.Memory");
+            using var isStarted = new CountdownEvent(threadCount);
+            var tasks = Enumerable.Range(0, threadCount).Select(thread => Task.Factory.StartNew(() =>
+            {
+                for (var i = 0; i < messageCount; i++)
+                {
+                    logger.Info($"{(thread * messageCount) + i}");
+                    if (i == messageCount / 4)
+                    {
+                        isStarted.Signal();
+                    }
+                }
+            }, TaskCreationOptions.LongRunning)).ToArray();
+            isStarted.Wait();
+
+            // The sequence of the documentation
+            var target = new NumberWriter();
+            config.RootLogger.Writers.Add(target);
+            config.ApplyChanges();
+            Assert.IsTrue(LogManager.Flush());
+            memory.ReplayTo(target);
+
+            Task.WaitAll(tasks);
+            LogManager.Shutdown();
+            Assert.AreEqual(0, memory.OverwrittenCount);
+            Assert.HasCount(threadCount * messageCount, target.GetNumbers(), $"Round {round}");
+        }
+    }
+
     private static Logger Start(LogWriter writer)
     {
         LogManager.Initialize(new LogManagerConfig { ThrowOnWriterError = true, RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { writer } } });
@@ -181,6 +230,28 @@ public class MemoryLogWriterTests
         }
 
         return numbers;
+    }
+
+    private sealed class NumberWriter : LogWriter
+    {
+        private readonly HashSet<int> _numbers = [];
+
+        // Messages come from the configuration and from the replay at the same time
+        protected override void Log(LogMessage logMessage)
+        {
+            lock (_numbers)
+            {
+                _numbers.Add(int.Parse(logMessage.Text));
+            }
+        }
+
+        public HashSet<int> GetNumbers()
+        {
+            lock (_numbers)
+            {
+                return [.. _numbers];
+            }
+        }
     }
 
     private sealed class RecursiveReplayWriter(byte[] records) : LogWriter
