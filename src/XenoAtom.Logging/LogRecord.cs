@@ -4,6 +4,7 @@
 
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Text.Unicode;
 
 namespace XenoAtom.Logging;
 
@@ -12,13 +13,14 @@ namespace XenoAtom.Logging;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A writer encodes messages with <see cref="TryEncode"/>. <see cref="Read"/> gives a view over the bytes, without copying them,
+/// A writer encodes messages with <see cref="TryEncode"/>. <see cref="Read(ReadOnlySpan{byte}, out LogRecord, out int)"/> gives a view over the bytes, without copying them,
 /// and <see cref="Logger.Dispatch(LogRecord, LogProperties)"/> gives the record to the writers of this process.
 /// </para>
 /// <para>
-/// <see cref="Read"/> checks all lengths, so bytes from an untrusted source are safe to read. What they say is not to be trusted:
+/// <see cref="Read(ReadOnlySpan{byte}, out LogRecord, out int)"/> checks lengths, UTF-8 and scalar syntax. What the bytes say is not to be trusted:
 /// any process can claim any <see cref="LoggerName"/>, <see cref="Timestamp"/> or <see cref="SequenceId"/>. If another process can
-/// change the bytes at any time, as with shared memory, copy them before calling <see cref="Read"/>.
+/// change the bytes at any time, as with shared memory, copy them before reading. Keep the bytes unchanged while using the view.
+/// Use <see cref="Read(ReadOnlySpan{byte}, int, out LogRecord, out int)"/> to enforce a transport's maximum record size.
 /// </para>
 /// <para>
 /// Texts are in UTF-8 and integers in little-endian. A record starts with its size, so records can follow each other in a file or
@@ -126,9 +128,19 @@ public readonly ref partial struct LogRecord
     public ReadOnlySpan<byte> EventName { get; }
 
     /// <summary>
+    /// Gets a value indicating whether an event name is present, even if it is empty.
+    /// </summary>
+    public bool HasEventName => (_flags & Flags.HasEventName) != 0 || !EventName.IsEmpty;
+
+    /// <summary>
     /// Gets the template of the message, empty if it has none. See <see cref="LogMessage.MessageTemplate"/>.
     /// </summary>
     public ReadOnlySpan<byte> MessageTemplate { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether a message template is present, even if it is empty.
+    /// </summary>
+    public bool HasMessageTemplate => (_flags & Flags.HasMessageTemplate) != 0 || !MessageTemplate.IsEmpty;
 
     /// <summary>
     /// Gets the text of the message.
@@ -139,6 +151,11 @@ public readonly ref partial struct LogRecord
     /// Gets the text of the exception, empty if there is none.
     /// </summary>
     public ReadOnlySpan<byte> ExceptionText { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether exception text is present, even if it is empty.
+    /// </summary>
+    public bool HasExceptionText => (_flags & Flags.HasExceptionText) != 0 || !ExceptionText.IsEmpty;
 
     /// <summary>
     /// Gets a value indicating whether <see cref="Text"/> contains markup tags.
@@ -168,10 +185,27 @@ public readonly ref partial struct LogRecord
     /// <param name="bytesConsumed">The size of the record, or zero.</param>
     /// <returns>
     /// <see cref="OperationStatus.Done"/>; <see cref="OperationStatus.NeedMoreData"/> if <paramref name="source"/> is empty or ends
-    /// before the record does; <see cref="OperationStatus.InvalidData"/> if this is not a record or if its version is not supported.
+    /// before the record does; <see cref="OperationStatus.InvalidData"/> if the record is malformed, contains invalid UTF-8 or
+    /// invalid numeric, boolean or null properties, or if its version is not supported.
     /// </returns>
     public static OperationStatus Read(ReadOnlySpan<byte> source, out LogRecord record, out int bytesConsumed)
+        => Read(source, int.MaxValue, out record, out bytesConsumed);
+
+    /// <summary>
+    /// Reads a record, rejecting an advertised size above a caller's limit before waiting for its body.
+    /// </summary>
+    /// <param name="source">The bytes, which can contain other records after the first one.</param>
+    /// <param name="maximumSize">The maximum record size in bytes, at least <see cref="MinimumSize"/>.</param>
+    /// <param name="record">The record, a view over <paramref name="source"/>.</param>
+    /// <param name="bytesConsumed">The size of the record, or zero.</param>
+    /// <returns>
+    /// The status of <see cref="Read(ReadOnlySpan{byte}, out LogRecord, out int)"/>, or <see cref="OperationStatus.InvalidData"/>
+    /// if the advertised size exceeds <paramref name="maximumSize"/>.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumSize"/> is less than <see cref="MinimumSize"/>.</exception>
+    public static OperationStatus Read(ReadOnlySpan<byte> source, int maximumSize, out LogRecord record, out int bytesConsumed)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumSize, MinimumSize);
         record = default;
         bytesConsumed = 0;
         if (source.Length < sizeof(int))
@@ -180,13 +214,41 @@ public readonly ref partial struct LogRecord
         }
 
         var size = BinaryPrimitives.ReadInt32LittleEndian(source);
-        if (size < MinimumSize)
+        if (size < MinimumSize || size > maximumSize)
         {
             return OperationStatus.InvalidData;
         }
 
-        // The version is checked before waiting for the end of a record that could be gigabytes away
+        // Reject an unsupported prefix as soon as it arrives, before waiting for the body.
+        if (source.Length >= Layout.HeaderSizeField &&
+            BinaryPrimitives.ReadUInt16LittleEndian(source[Layout.Version..]) != CurrentVersion)
+        {
+            return OperationStatus.InvalidData;
+        }
+
+        if (source.Length >= Layout.Level)
+        {
+            var headerSize = BinaryPrimitives.ReadUInt16LittleEndian(source[Layout.HeaderSizeField..]);
+            if (headerSize < Layout.HeaderSize || headerSize > size)
+            {
+                return OperationStatus.InvalidData;
+            }
+        }
+
         if (source.Length >= MinimumSize && !IsHeaderValid(source, size))
+        {
+            return OperationStatus.InvalidData;
+        }
+
+        if (source.Length < MinimumSize)
+        {
+            return OperationStatus.NeedMoreData;
+        }
+
+        var sectionsOffset = BinaryPrimitives.ReadUInt16LittleEndian(source[Layout.HeaderSizeField..]);
+        if (!Lengths.TryRead(source, size - sectionsOffset, out var lengths) ||
+            (uint)BinaryPrimitives.ReadInt32LittleEndian(source[Layout.PropertyCount..]) > (uint)(lengths.Properties / LogRecordEncoding.PropertyHeaderSize) ||
+            BinaryPrimitives.ReadUInt16LittleEndian(source[Layout.ScopeCount..]) > lengths.Scopes / LogRecordEncoding.ScopeHeaderSize)
         {
             return OperationStatus.InvalidData;
         }
@@ -197,14 +259,12 @@ public readonly ref partial struct LogRecord
         }
 
         var bytes = source[..size];
-        var sections = bytes[BinaryPrimitives.ReadUInt16LittleEndian(bytes[Layout.HeaderSizeField..])..];
-        if (!Lengths.TryRead(bytes, sections.Length, out var lengths))
-        {
-            return OperationStatus.InvalidData;
-        }
-
+        var sections = bytes[sectionsOffset..];
         var candidate = new LogRecord(bytes, sections, lengths);
-        if (!candidate.Properties.IsValid() || !candidate.Scopes.IsValid())
+        if (!Utf8.IsValid(candidate.LoggerName) || !Utf8.IsValid(candidate.EventName) ||
+            !Utf8.IsValid(candidate.ThreadName) || !Utf8.IsValid(candidate.MessageTemplate) ||
+            !Utf8.IsValid(candidate.Text) || !Utf8.IsValid(candidate.ExceptionText) ||
+            !candidate.Properties.IsValid() || !candidate.Scopes.IsValid())
         {
             return OperationStatus.InvalidData;
         }
@@ -228,6 +288,7 @@ public readonly ref partial struct LogRecord
         return BinaryPrimitives.ReadUInt16LittleEndian(source[Layout.Version..]) == CurrentVersion &&
                headerSize >= Layout.HeaderSize && headerSize <= size &&
                (LogLevel)source[Layout.Level] is >= LogLevel.Trace and <= LogLevel.Fatal &&
+               BinaryPrimitives.ReadUInt16LittleEndian(source[Layout.ScopeCount..]) <= LogRecordEncoding.MaxScopeCount &&
                (ulong)BinaryPrimitives.ReadInt64LittleEndian(source[Layout.Timestamp..]) <= (ulong)DateTime.MaxValue.Ticks;
     }
 
@@ -238,6 +299,9 @@ public readonly ref partial struct LogRecord
         IsMarkup = 1,
         IsTruncated = 2,
         HasMonotonicTime = 4,
+        HasEventName = 8,
+        HasMessageTemplate = 16,
+        HasExceptionText = 32,
     }
 
     /// <summary>

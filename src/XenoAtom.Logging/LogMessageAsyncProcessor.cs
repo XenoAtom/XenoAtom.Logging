@@ -39,6 +39,8 @@ internal sealed class LogMessageAsyncProcessor : LogMessageProcessor
     public override bool TryRent(LogThreadState thread, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message)
         => _worker.TryRent(thread.Depth, level, overflowMode, out message);
 
+    public override void ReturnUnsubmitted(LogThreadState thread, LogMessageInternal message) => _worker.ReturnUnsubmitted(message);
+
     public override void Log(LogMessageInternal message, LogWriter[] writers, LoggerOverflowMode overflowMode)
     {
         message.Writers = writers;

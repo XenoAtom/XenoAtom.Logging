@@ -68,6 +68,10 @@ internal sealed class LogMessageInternal
 
     public bool IsMarkup { get; private set; }
 
+    public bool IsTruncated { get; private set; }
+
+    public bool IsFromRecord { get; private set; }
+
     public LogScopeNode? Scope { get; private set; }
 
     public long SequenceId { get; private set; }
@@ -158,12 +162,14 @@ internal sealed class LogMessageInternal
         MonotonicTime = record.MonotonicTime;
         SequenceId = record.SequenceId;
         Scope = LogScopeNode.Create(record.Scopes);
-        EventId = new LogEventId(record.EventId, LogStringCache.GetString(record.EventName));
-        MessageTemplate = LogStringCache.GetString(record.MessageTemplate);
+        EventId = new LogEventId(record.EventId, record.HasEventName ? LogStringCache.GetString(record.EventName) ?? string.Empty : null);
+        MessageTemplate = record.HasMessageTemplate ? LogStringCache.GetString(record.MessageTemplate) ?? string.Empty : null;
         IsMarkup = record.IsMarkup;
+        IsTruncated = record.IsTruncated;
+        IsFromRecord = true;
         _recordThreadId = record.ThreadId;
         _recordThreadName = LogStringCache.GetString(record.ThreadName);
-        _exceptionText = record.ExceptionText.IsEmpty ? null : Encoding.UTF8.GetString(record.ExceptionText);
+        _exceptionText = record.HasExceptionText ? Encoding.UTF8.GetString(record.ExceptionText) : null;
         _properties.AddRange(properties);
         _properties.AddRange(record.Properties);
         EnsureTextCapacity(DefaultTextCapacity);
@@ -187,6 +193,8 @@ internal sealed class LogMessageInternal
         Attachment = source.Attachment;
         MessageTemplate = source.MessageTemplate;
         IsMarkup = source.IsMarkup;
+        IsTruncated = source.IsTruncated;
+        IsFromRecord = source.IsFromRecord;
         _thread = source._thread;
         _recordThreadId = source._recordThreadId;
         _recordThreadName = source._recordThreadName;
@@ -214,6 +222,8 @@ internal sealed class LogMessageInternal
         Attachment = null;
         MessageTemplate = null;
         IsMarkup = false;
+        IsTruncated = false;
+        IsFromRecord = false;
         Scope = null;
         SequenceId = 0;
         _thread = null;

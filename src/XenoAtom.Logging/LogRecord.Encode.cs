@@ -17,13 +17,13 @@ public readonly ref partial struct LogRecord
     /// </summary>
     /// <param name="message">The message.</param>
     /// <returns>The size in bytes.</returns>
-    /// <exception cref="OverflowException">The message is too large for a record.</exception>
+    /// <exception cref="OverflowException">The upper bound exceeds <see cref="int.MaxValue"/>.</exception>
     public static int GetMaxEncodedSize(LogMessage message)
     {
         var charCount = (long)message.LoggerName.Length + (message.EventId.Name?.Length ?? 0) + message.ThreadName.Length +
                         (message.MessageTemplate?.Length ?? 0) + message.Text.Length + (message.ExceptionText?.Length ?? 0);
         var size = Layout.HeaderSize + (charCount * MaxBytesPerChar) + GetMaxSize(message.Properties);
-        for (var scope = message.Scope.Innermost; scope is not null; scope = scope.Parent)
+        for (var scope = GetEncodableScope(message.Scope.Innermost); scope is not null; scope = scope.Parent)
         {
             size += LogRecordEncoding.ScopeHeaderSize + GetMaxSize(scope.Properties);
         }
@@ -38,13 +38,17 @@ public readonly ref partial struct LogRecord
     }
 
     /// <summary>
-    /// Encodes a message, without allocating.
+    /// Encodes a message into a caller-provided buffer.
     /// </summary>
     /// <param name="message">The message. Its attachment is not encoded, except the text of an exception.</param>
     /// <param name="destination">The buffer that receives the record.</param>
     /// <param name="bytesWritten">The size of the record, or zero.</param>
     /// <returns><see langword="true"/>, or <see langword="false"/> if <paramref name="destination"/> is too small.</returns>
-    /// <remarks>A record contains at most 256 scopes: the innermost ones after them are always left out.</remarks>
+    /// <remarks>
+    /// A record contains at most 256 scopes: the innermost ones after them are always left out.
+    /// Encoding allocates no buffers, but computing <see cref="LogMessage.ExceptionText"/> for the first time may allocate.
+    /// Invalid UTF-16 is replaced with U+FFFD. On failure, the destination's content is unspecified.
+    /// </remarks>
     public static bool TryEncode(LogMessage message, Span<byte> destination, out int bytesWritten)
         => Encode(message, destination, canTruncate: false, out bytesWritten);
 
@@ -59,7 +63,8 @@ public readonly ref partial struct LogRecord
     /// </returns>
     /// <remarks>
     /// The exception is shortened first, then come the scopes, the properties and the text. <see cref="IsTruncated"/> tells that
-    /// something is missing.
+    /// something is missing. Only whole UTF-8 characters and whole properties are retained. Earlier metadata fields can also
+    /// be shortened if necessary. Computing exception text for the first time may allocate.
     /// </remarks>
     public static bool TryEncodeTruncated(LogMessage message, Span<byte> destination, out int bytesWritten)
         => Encode(message, destination, canTruncate: true, out bytesWritten);
@@ -82,7 +87,7 @@ public readonly ref partial struct LogRecord
             Text = encoder.WriteText(message.Text),
             Properties = encoder.WriteProperties(message.Properties, out var propertyCount),
             Scopes = encoder.WriteScopes(message.Scope.Innermost, out var scopeCount),
-            ExceptionText = encoder.WriteText(message.ExceptionText),
+            ExceptionText = encoder.IsTruncated ? 0 : encoder.WriteText(message.ExceptionText),
         };
 
         if (encoder.IsTruncated && !canTruncate)
@@ -91,8 +96,11 @@ public readonly ref partial struct LogRecord
         }
 
         var flags = (message.IsMarkup ? Flags.IsMarkup : 0) |
-                    (encoder.IsTruncated || message.Scope.Count > LogRecordEncoding.MaxScopeCount ? Flags.IsTruncated : 0) |
-                    (message.MonotonicTime.HasValue ? Flags.HasMonotonicTime : 0);
+                    (message.IsTruncated || encoder.IsTruncated || message.Scope.Count > LogRecordEncoding.MaxScopeCount ? Flags.IsTruncated : 0) |
+                    (message.MonotonicTime.HasValue ? Flags.HasMonotonicTime : 0) |
+                    (message.EventId.Name is not null ? Flags.HasEventName : 0) |
+                    (message.MessageTemplate is not null ? Flags.HasMessageTemplate : 0) |
+                    (message.Exception is not null || message.ExceptionText is not null ? Flags.HasExceptionText : 0);
         var size = Layout.HeaderSize + encoder.Position;
         BinaryPrimitives.WriteInt32LittleEndian(destination, size);
         BinaryPrimitives.WriteUInt16LittleEndian(destination[Layout.Version..], CurrentVersion);
@@ -109,6 +117,16 @@ public readonly ref partial struct LogRecord
         lengths.Write(destination);
         bytesWritten = size;
         return true;
+    }
+
+    private static LogScopeNode? GetEncodableScope(LogScopeNode? innermost)
+    {
+        while (innermost is { Depth: > LogRecordEncoding.MaxScopeCount })
+        {
+            innermost = innermost.Parent;
+        }
+
+        return innermost;
     }
 
     /// <summary>
@@ -171,11 +189,7 @@ public readonly ref partial struct LogRecord
         {
             var start = Position;
             count = 0;
-            while (innermost is { Depth: > LogRecordEncoding.MaxScopeCount })
-            {
-                innermost = innermost.Parent;
-            }
-
+            innermost = GetEncodableScope(innermost);
             if (innermost is not null)
             {
                 WriteScope(innermost, ref count);

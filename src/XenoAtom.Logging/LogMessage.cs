@@ -125,6 +125,13 @@ public readonly ref struct LogMessage
     public bool IsMarkup => _internalMessage.IsMarkup;
 
     /// <summary>
+    /// Gets a value indicating whether this message was dispatched from a record with missing content.
+    /// </summary>
+    public bool IsTruncated => _internalMessage.IsTruncated;
+
+    internal bool IsFromRecord => _internalMessage.IsFromRecord;
+
+    /// <summary>
     /// Gets the format provider for format-sensitive rendering.
     /// </summary>
     public IFormatProvider FormatProvider => _internalMessage.FormatProvider;

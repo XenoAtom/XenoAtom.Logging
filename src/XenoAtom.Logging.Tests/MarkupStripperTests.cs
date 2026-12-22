@@ -44,4 +44,14 @@ public sealed class MarkupStripperTests
 
         Assert.AreEqual("value [not-closed", text);
     }
+
+    [TestMethod]
+    [DataRow("[green]text[/] a[broken [[escaped", "text a[broken [escaped")]
+    [DataRow("[a[b[c", "[a[b[c")]
+    [DataRow("[[a[[b", "[a[b")]
+    public void Strip_PreservesUnclosedTailAndEscapes(string input, string expected)
+    {
+        Span<char> destination = stackalloc char[input.Length];
+        Assert.AreEqual(expected, new string(destination[..MarkupStripper.Strip(input, destination)]));
+    }
 }

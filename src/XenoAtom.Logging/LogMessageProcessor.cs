@@ -106,6 +106,11 @@ internal abstract class LogMessageProcessor
     public abstract bool TryRent(LogThreadState thread, LogLevel level, LoggerOverflowMode overflowMode, [NotNullWhen(true)] out LogMessageInternal? message);
 
     /// <summary>
+    /// Returns a rental whose initialization failed, before ownership was transferred to a processor.
+    /// </summary>
+    public virtual void ReturnUnsubmitted(LogThreadState thread, LogMessageInternal message) => thread.ReturnMessage(message);
+
+    /// <summary>
     /// Processes a message. The caller has entered the current generation and must not use the message afterwards.
     /// </summary>
     public abstract void Log(LogMessageInternal message, LogWriter[] writers, LoggerOverflowMode overflowMode);

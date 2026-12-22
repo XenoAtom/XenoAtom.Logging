@@ -45,6 +45,16 @@ public abstract class TerminalLogWriterBase : LogWriter
     public bool EnableMarkupMessages { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the text of <see cref="LogRecord"/> is written as is.
+    /// </summary>
+    /// <remarks>
+    /// It is <see langword="false"/> by default, because a record can come from another process, which could send commands to the
+    /// terminal: markup tags are written as text, and control characters as <c>\uXXXX</c>, except tabs and ends of lines. Set it to
+    /// <see langword="true"/> only for the records of this application.
+    /// </remarks>
+    public bool TrustRecordText { get; set; }
+
+    /// <summary>
     /// Gets the style mapping used for segment-based rich formatting.
     /// </summary>
     /// <remarks>
@@ -69,11 +79,30 @@ public abstract class TerminalLogWriterBase : LogWriter
         try
         {
             var text = formatterBuffer.Format(logMessage, Formatter, ref segments);
-            var hasMarkupMessage = EnableMarkupMessages && logMessage.IsMarkup;
+            var escapeRecordText = logMessage.IsFromRecord && !TrustRecordText;
+            var hasMarkupMessage = EnableMarkupMessages && logMessage.IsMarkup && !Formatter.HandlesMarkup &&
+                                   !escapeRecordText;
 
             if (!EnableRichFormatting && !hasMarkupMessage)
             {
-                AppendLine(text);
+                if (escapeRecordText && ContainsControlCharacters(text))
+                {
+                    var buffer = new LogStringBuffer(checked(text.Length * sizeof(char)));
+                    try
+                    {
+                        AppendSanitized(ref buffer, text, escapeMarkup: false);
+                        AppendLine(buffer.UnsafeAsSpan());
+                    }
+                    finally
+                    {
+                        buffer.Dispose();
+                    }
+                }
+                else
+                {
+                    AppendLine(text);
+                }
+
                 WriteAttachment(logMessage.Attachment);
                 return;
             }
@@ -93,7 +122,7 @@ public abstract class TerminalLogWriterBase : LogWriter
                 return;
             }
 
-            WriteMarkupLine(text, segmentSpan, logMessage.Level, hasMarkupMessage);
+            WriteMarkupLine(text, segmentSpan, logMessage.Level, hasMarkupMessage, escapeRecordText);
             WriteAttachment(logMessage.Attachment);
         }
         finally
@@ -126,9 +155,10 @@ public abstract class TerminalLogWriterBase : LogWriter
         ReadOnlySpan<char> text,
         ReadOnlySpan<LogMessageFormatSegment> segments,
         LogLevel level,
-        bool hasMarkupMessage)
+        bool hasMarkupMessage,
+        bool escapeControls)
     {
-        var buffer = new LogStringBuffer((text.Length + 128) * sizeof(char));
+        var buffer = new LogStringBuffer(checked((text.Length + 128) * sizeof(char)));
         try
         {
             var position = 0;
@@ -136,7 +166,7 @@ public abstract class TerminalLogWriterBase : LogWriter
             {
                 if (segment.Start > position)
                 {
-                    AppendEscaped(ref buffer, text[position..segment.Start]);
+                    AppendEscaped(ref buffer, text[position..segment.Start], escapeControls);
                 }
 
                 var segmentText = text.Slice(segment.Start, segment.Length);
@@ -155,7 +185,7 @@ public abstract class TerminalLogWriterBase : LogWriter
                 }
                 else
                 {
-                    AppendEscaped(ref buffer, segmentText);
+                    AppendEscaped(ref buffer, segmentText, escapeControls);
                 }
 
                 if (useStyle)
@@ -168,7 +198,7 @@ public abstract class TerminalLogWriterBase : LogWriter
 
             if (position < text.Length)
             {
-                AppendEscaped(ref buffer, text[position..]);
+                AppendEscaped(ref buffer, text[position..], escapeControls);
             }
 
             AppendMarkupLine(buffer.UnsafeAsSpan());
@@ -181,8 +211,14 @@ public abstract class TerminalLogWriterBase : LogWriter
 
     private static readonly SearchValues<char> MarkupEscapeChars = SearchValues.Create("[]");
 
-    private static void AppendEscaped(ref LogStringBuffer buffer, ReadOnlySpan<char> text)
+    private static void AppendEscaped(ref LogStringBuffer buffer, ReadOnlySpan<char> text, bool escapeControls)
     {
+        if (escapeControls && ContainsControlCharacters(text))
+        {
+            AppendSanitized(ref buffer, text, escapeMarkup: true);
+            return;
+        }
+
         while (!text.IsEmpty)
         {
             var idx = text.IndexOfAny(MarkupEscapeChars);
@@ -200,6 +236,42 @@ public abstract class TerminalLogWriterBase : LogWriter
             buffer.Append(text[idx] == '[' ? "[[".AsSpan() : "]]".AsSpan());
             text = text[(idx + 1)..];
         }
+    }
+
+    private static bool ContainsControlCharacters(ReadOnlySpan<char> text)
+        => text.IndexOfAnyInRange('\0', '\u001f') >= 0 || text.IndexOfAnyInRange('\u007f', '\u009f') >= 0;
+
+    // An end of line is safe, but a carriage return alone would overwrite the start of the line
+    private static bool IsUnsafeControlCharacter(ReadOnlySpan<char> text, int index)
+        => char.IsControl(text[index]) && text[index] is not ('\n' or '\t') &&
+           !(text[index] == '\r' && index + 1 < text.Length && text[index + 1] == '\n');
+
+    private static void AppendSanitized(ref LogStringBuffer buffer, scoped ReadOnlySpan<char> text, bool escapeMarkup)
+    {
+        Span<char> escaped = stackalloc char[6];
+        "\\u00".AsSpan().CopyTo(escaped);
+        const string hex = "0123456789abcdef";
+        var start = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var character = text[i];
+            if (IsUnsafeControlCharacter(text, i))
+            {
+                buffer.Append(text[start..i]);
+                escaped[4] = hex[character >> 4];
+                escaped[5] = hex[character & 15];
+                buffer.Append(escaped);
+                start = i + 1;
+            }
+            else if (escapeMarkup && character is '[' or ']')
+            {
+                buffer.Append(text[start..i]);
+                buffer.Append(character == '[' ? "[[".AsSpan() : "]]".AsSpan());
+                start = i + 1;
+            }
+        }
+
+        buffer.Append(text[start..]);
     }
 
     private string? ResolveSegmentStyle(LogMessageFormatSegmentKind kind, LogLevel level)

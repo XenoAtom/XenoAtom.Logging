@@ -51,6 +51,12 @@ public abstract record LogFormatter
     public string TimestampFormat { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether this formatter already escapes or removes message markup.
+    /// </summary>
+    /// <remarks>When true, writers must not strip or interpret the formatted output as markup.</remarks>
+    public virtual bool HandlesMarkup => false;
+
+    /// <summary>
     /// Formats a <see cref="LogMessage"/> into a <see cref="Span{T}"/> of characters.
     /// </summary>
     /// <param name="logMessage">The log message to format.</param>

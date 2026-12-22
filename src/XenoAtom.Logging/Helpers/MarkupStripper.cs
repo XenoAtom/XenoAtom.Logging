@@ -25,6 +25,8 @@ internal static class MarkupStripper
 
         var readIndex = 0;
         var writeIndex = 0;
+        // After the last closing bracket, searching for each unclosed tag would rescan the same tail.
+        var lastTagEnd = markup.LastIndexOf(']');
         while (readIndex < markup.Length)
         {
             var current = markup[readIndex];
@@ -37,9 +39,9 @@ internal static class MarkupStripper
                     continue;
                 }
 
-                var closeIndex = markup[(readIndex + 1)..].IndexOf(']');
-                if (closeIndex >= 0)
+                if (readIndex < lastTagEnd)
                 {
+                    var closeIndex = markup[(readIndex + 1)..].IndexOf(']');
                     readIndex += closeIndex + 2;
                     continue;
                 }

@@ -67,7 +67,7 @@ internal sealed class LogScopeNode
     public static LogScopeNode? Create(LogRecordScopes scopes)
     {
         LogScopeNode? node = null;
-        var properties = new LogProperties();
+        using var properties = new LogProperties();
         foreach (var scope in scopes)
         {
             properties.Reset();
@@ -75,7 +75,6 @@ internal sealed class LogScopeNode
             node = new LogScopeNode(node, properties.AsReader());
         }
 
-        properties.Dispose();
         return node;
     }
 

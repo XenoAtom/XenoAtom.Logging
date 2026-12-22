@@ -111,7 +111,7 @@ public sealed class MemoryLogWriter : LogWriter
     /// <summary>
     /// Copies all messages, from the oldest to the newest.
     /// </summary>
-    /// <returns>Consecutive records, to read with <see cref="LogRecord.Read"/>.</returns>
+    /// <returns>Consecutive records, to read with <see cref="LogRecord.Read(ReadOnlySpan{byte}, out LogRecord, out int)"/>.</returns>
     public byte[] ToArray()
     {
         lock (_lock)
@@ -126,7 +126,7 @@ public sealed class MemoryLogWriter : LogWriter
     /// Copies the newest messages that fit into a buffer, from the oldest to the newest. This method does not allocate.
     /// </summary>
     /// <param name="destination">The buffer.</param>
-    /// <returns>The number of bytes written: consecutive records, to read with <see cref="LogRecord.Read"/>.</returns>
+    /// <returns>The number of bytes written: consecutive records, to read with <see cref="LogRecord.Read(ReadOnlySpan{byte}, out LogRecord, out int)"/>.</returns>
     public int CopyLatestTo(Span<byte> destination)
     {
         lock (_lock)

@@ -9,7 +9,7 @@ using System.Text;
 namespace XenoAtom.Logging.Tests;
 
 [TestClass]
-public class LogRecordTests
+public partial class LogRecordTests
 {
     [TestInitialize]
     public void Initialize() => LogManager.Shutdown();

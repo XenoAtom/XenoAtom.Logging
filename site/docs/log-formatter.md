@@ -236,7 +236,9 @@ Formatters receive `LogMessage` with:
 - `Exception`: convenience view (`Attachment as Exception`)
 - `IsMarkup`: whether message text contains markup tags
 
-Text-based non-terminal writers (`StreamLogWriter`, `FileLogWriter`, `JsonLogFormatter`) strip markup tags from `{Text}` when `IsMarkup` is true. Terminal writers can render markup directly.
+When `IsMarkup` is true, `StreamLogWriter` and `FileLogWriter` remove the tags from the formatted text, and terminal writers render
+them. A formatter that removes the tags itself, such as `JsonLogFormatter`, overrides `HandlesMarkup` to return `true`: writers then
+do not change its output.
 
 Example:
 

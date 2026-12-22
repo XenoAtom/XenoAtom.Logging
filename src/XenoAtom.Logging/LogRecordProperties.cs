@@ -7,6 +7,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 
 namespace XenoAtom.Logging;
 
@@ -56,23 +57,27 @@ public readonly ref struct LogRecordProperties
     public Enumerator GetEnumerator() => new(_payload);
 
     /// <summary>
-    /// Checks all the lengths, so that an enumeration cannot fail.
+    /// Checks the lengths, UTF-8 and scalar syntax before the properties can reach a formatter.
     /// </summary>
     internal bool IsValid()
     {
         var payload = _payload;
-        var count = 0;
-        while (!payload.IsEmpty)
+        if ((uint)Count > (uint)(payload.Length / LogRecordEncoding.PropertyHeaderSize))
         {
-            if (!LogRecordEncoding.TryReadProperty(ref payload, out _))
+            return false;
+        }
+
+        for (var count = 0; count < Count; count++)
+        {
+            if (!LogRecordEncoding.TryReadProperty(ref payload, out var property) ||
+                !Utf8.IsValid(property.Name) || !Utf8.IsValid(property.Value) ||
+                !LogRecordEncoding.IsValueValid(property.Value, property.Kind))
             {
                 return false;
             }
-
-            count++;
         }
 
-        return count == Count;
+        return payload.IsEmpty;
     }
 
     /// <summary>
@@ -124,8 +129,12 @@ public readonly ref struct LogRecordProperty
     public ReadOnlySpan<byte> Value { get; }
 
     /// <summary>
-    /// Gets the kind of value that <see cref="Value"/> represents. The value of an untrusted record may not match its kind.
+    /// Gets the kind of value that <see cref="Value"/> represents. Unknown kinds are read as <see cref="LogPropertyKind.Text"/>.
     /// </summary>
+    /// <remarks>
+    /// Numeric, boolean and null syntax is validated by <see cref="LogRecord.Read(ReadOnlySpan{byte}, out LogRecord, out int)"/>. Use <see cref="TryGetValue{T}"/>
+    /// to check the range or format required by a particular type.
+    /// </remarks>
     public LogPropertyKind Kind { get; }
 
     /// <summary>
@@ -189,24 +198,21 @@ public readonly ref struct LogRecordScopes
     /// </summary>
     internal bool IsValid()
     {
-        if (Count > LogRecordEncoding.MaxScopeCount)
+        if ((uint)Count > LogRecordEncoding.MaxScopeCount || Count > _payload.Length / LogRecordEncoding.ScopeHeaderSize)
         {
             return false;
         }
 
         var payload = _payload;
-        var count = 0;
-        while (!payload.IsEmpty)
+        for (var count = 0; count < Count; count++)
         {
             if (!LogRecordEncoding.TryReadScope(ref payload, out var properties) || !properties.IsValid())
             {
                 return false;
             }
-
-            count++;
         }
 
-        return count == Count;
+        return payload.IsEmpty;
     }
 
     /// <summary>
@@ -277,6 +283,67 @@ internal static class LogRecordEncoding
         property = new LogRecordProperty(content[..(int)nameLength], content.Slice((int)nameLength, (int)valueLength), kind);
         source = content[(int)(nameLength + valueLength)..];
         return true;
+    }
+
+    public static bool IsValueValid(ReadOnlySpan<byte> value, LogPropertyKind kind)
+    {
+        switch (kind)
+        {
+            case LogPropertyKind.Null:
+                return value.SequenceEqual("null"u8);
+            case LogPropertyKind.Boolean:
+                return value.SequenceEqual("True"u8) || value.SequenceEqual("False"u8) ||
+                       value.SequenceEqual("true"u8) || value.SequenceEqual("false"u8);
+            case LogPropertyKind.FloatingPoint:
+                if (value.SequenceEqual("NaN"u8) || value.SequenceEqual("Infinity"u8) || value.SequenceEqual("-Infinity"u8))
+                {
+                    return true;
+                }
+
+                break;
+            case LogPropertyKind.Integer:
+            case LogPropertyKind.Decimal:
+                break;
+            default:
+                return true;
+        }
+
+        // JSON number syntax, without imposing a machine-sized range on integers or exponents.
+        var position = 0;
+        if (!value.IsEmpty && value[0] == '-') position++;
+        if (position == value.Length) return false;
+        if (value[position] == '0')
+        {
+            position++;
+        }
+        else
+        {
+            if (value[position] is < (byte)'1' or > (byte)'9') return false;
+            while (position < value.Length && IsDigit(value[position])) position++;
+        }
+
+        if (kind != LogPropertyKind.Integer)
+        {
+            if (position < value.Length && value[position] == '.')
+            {
+                var start = ++position;
+                while (position < value.Length && IsDigit(value[position])) position++;
+                if (position == start) return false;
+            }
+
+            if (position < value.Length && value[position] is (byte)'e' or (byte)'E')
+            {
+                position++;
+                if (position < value.Length && value[position] is (byte)'+' or (byte)'-') position++;
+                var start = position;
+                while (position < value.Length && IsDigit(value[position])) position++;
+                if (position == start) return false;
+            }
+        }
+
+        return position == value.Length;
+
+        static bool IsDigit(byte character) => character is >= (byte)'0' and <= (byte)'9';
     }
 
     public static void WriteScopeHeader(Span<byte> destination, int length, int propertyCount)

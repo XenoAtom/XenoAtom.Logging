@@ -107,7 +107,7 @@ public sealed class StreamLogWriter : LogWriter
         try
         {
             var span = formatterBuffer.Format(logMessage, Formatter, ref segments);
-            if (logMessage.IsMarkup && span.Length > 0)
+            if (logMessage.IsMarkup && !Formatter.HandlesMarkup && span.Length > 0)
             {
                 strippedBuffer = ArrayPool<char>.Shared.Rent(MarkupStripper.GetMaxOutputLength(span.Length));
                 var charsWritten = MarkupStripper.Strip(span, strippedBuffer);

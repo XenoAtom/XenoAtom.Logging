@@ -103,7 +103,7 @@ public abstract class LogWriter : IDisposable
     /// disposed during the call. An exception of the writer reaches the caller. To give a record to all the writers of a logger, use
     /// <see cref="Logger.Dispatch(LogRecord, LogProperties)"/>.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read(ReadOnlySpan{byte}, out LogRecord, out int)"/>.</exception>
     public bool Dispatch(LogRecord record)
     {
         record.ThrowIfDefault();

@@ -142,6 +142,11 @@ internal sealed class LogMessageQueueWorker
     }
 
     /// <summary>
+    /// Returns a rental that was never submitted.
+    /// </summary>
+    public void ReturnUnsubmitted(LogMessageInternal message) => _pool.Return(message);
+
+    /// <summary>
     /// Queues a message for its <see cref="LogMessageInternal.Writers"/>. The caller must not use it afterwards.
     /// </summary>
     public bool Enqueue(LogMessageInternal message, LoggerOverflowMode overflowMode)

@@ -248,14 +248,15 @@ public sealed class LogManager
     /// </summary>
     /// <param name="record">The record, which is copied.</param>
     /// <returns>
-    /// <see langword="true"/> if the message was given to the writers; <see langword="false"/> if its level is disabled, if it was
-    /// dropped, if the record has no logger name or if logging is not initialized.
+    /// <see langword="true"/> if the message was submitted for processing, not a guarantee of delivery to a writer;
+    /// <see langword="false"/> if its level is disabled, it was rejected before submission, the record has no logger name,
+    /// or logging is not initialized.
     /// </returns>
     /// <remarks>
     /// Use this method for records that this application stored. For records of another process, which could use the name of any
     /// logger or an unlimited number of names, use <see cref="Logger.Dispatch(LogRecord, LogProperties)"/>.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read(ReadOnlySpan{byte}, out LogRecord, out int)"/>.</exception>
     public static bool Dispatch(LogRecord record)
     {
         record.ThrowIfDefault();

@@ -70,14 +70,14 @@ public sealed partial class Logger
     /// <see cref="LogPropertiesReader.TryGetProperty"/> finds them even if the record has a property with the same name.
     /// </param>
     /// <returns>
-    /// <see langword="true"/> if the message was given to the writers; <see langword="false"/> if its level is disabled, if it was
-    /// dropped or if logging is not initialized.
+    /// <see langword="true"/> if the message was submitted for processing, not a guarantee of delivery to a writer;
+    /// <see langword="false"/> if its level is disabled, it was rejected before submission, or logging is not initialized.
     /// </returns>
     /// <remarks>
     /// The level, the writers and the filters are those of this logger, and the message has its name: the name in the record is
     /// ignored, as its sender could have written any. The sequence id, the times and the thread are those of the record.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read(ReadOnlySpan{byte}, out LogRecord, out int)"/>.</exception>
     public bool Dispatch(LogRecord record, LogProperties properties)
     {
         record.ThrowIfDefault();
@@ -92,7 +92,17 @@ public sealed partial class Logger
             return false;
         }
 
-        message.Initialize(thread, this, record, in properties);
+        try
+        {
+            message.Initialize(thread, this, record, in properties);
+        }
+        catch
+        {
+            state.Processor.ReturnUnsubmitted(thread, message);
+            throw;
+        }
+
+        // Submit transfers ownership, including when a writer is configured to throw.
         return Submit(message);
     }
 

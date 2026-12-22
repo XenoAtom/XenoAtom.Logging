@@ -247,7 +247,7 @@ public struct LogProperties : IEnumerable, IDisposable
         foreach (var property in properties)
         {
             // UTF-16 never has more characters than UTF-8 has bytes
-            var nameStart = _byteCount + LogPropertiesEncoding.HeaderSize;
+            var nameStart = checked(_byteCount + LogPropertiesEncoding.HeaderSize);
             EnsureCapacity(checked(nameStart + ((property.Name.Length + property.Value.Length) * sizeof(char))), _byteCount);
             var nameLength = Encoding.UTF8.GetChars(property.Name, GetValueSpan(nameStart));
             var valueLength = Encoding.UTF8.GetChars(property.Value, GetValueSpan(nameStart + (nameLength * sizeof(char))));

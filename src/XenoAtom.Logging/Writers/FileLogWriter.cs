@@ -278,7 +278,7 @@ public class FileLogWriter : LogWriter
         {
             var formatter = Formatter;
             var text = formatterBuffer.Format(logMessage, formatter, ref segments);
-            if (logMessage.IsMarkup && text.Length > 0)
+            if (logMessage.IsMarkup && !formatter.HandlesMarkup && text.Length > 0)
             {
                 strippedBuffer = ArrayPool<char>.Shared.Rent(MarkupStripper.GetMaxOutputLength(text.Length));
                 var charsWritten = MarkupStripper.Strip(text, strippedBuffer);

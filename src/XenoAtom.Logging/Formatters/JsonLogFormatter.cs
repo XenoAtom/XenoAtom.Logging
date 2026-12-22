@@ -177,6 +177,9 @@ public sealed record class JsonLogFormatter : LogFormatter
     public bool UseTypedPropertyValues => _useTypedPropertyValues;
 
     /// <inheritdoc />
+    public override bool HandlesMarkup => true;
+
+    /// <inheritdoc />
     public override bool TryFormat(LogMessage logMessage, Span<char> destination, out int charsWritten, ref LogMessageFormatSegments segments)
     {
         charsWritten = 0;

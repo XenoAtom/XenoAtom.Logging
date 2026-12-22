@@ -86,6 +86,9 @@ var writer = new TerminalLogWriter()
 };
 ```
 
+[Dispatched records](records.md) can come from another process. Their markup is written as text, and their control characters as
+`\uXXXX`, except tabs and ends of lines. Set `TrustRecordText` to `true` to write the records of your application like other messages.
+
 `TerminalLogWriter.Styles` lets you configure styles by segment kind and by log level:
 
 ```csharp
