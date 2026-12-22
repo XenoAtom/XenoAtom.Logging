@@ -242,6 +242,28 @@ public sealed class LogManager
     }
 
     /// <summary>
+    /// Gives a record to the writers of the logger that has the name written in the record.
+    /// </summary>
+    /// <param name="record">The record, which is copied.</param>
+    /// <returns>
+    /// <see langword="true"/> if the message was given to the writers; <see langword="false"/> if its level is disabled, if it was
+    /// dropped, if the record has no logger name or if logging is not initialized.
+    /// </returns>
+    /// <remarks>
+    /// Use this method for records that this application stored. For records of another process, which could use the name of any
+    /// logger or an unlimited number of names, use <see cref="Logger.Dispatch(LogRecord, LogProperties)"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read"/>.</exception>
+    public static bool Dispatch(LogRecord record)
+    {
+        record.ThrowIfDefault();
+        return IsInitialized &&
+               LogStringCache.GetString(record.LoggerName) is { } name &&
+               !string.IsNullOrWhiteSpace(name) &&
+               GetLogger(name).Dispatch(record);
+    }
+
+    /// <summary>
     /// Gets runtime diagnostics for the active log manager.
     /// </summary>
     /// <returns>The current diagnostics snapshot.</returns>

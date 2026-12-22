@@ -60,6 +60,25 @@ internal sealed class LogScopeNode
         _count = properties.Count;
     }
 
+    /// <summary>
+    /// Creates the scopes of a record.
+    /// </summary>
+    /// <returns>The innermost scope, or <see langword="null"/> without any scope.</returns>
+    public static LogScopeNode? Create(LogRecordScopes scopes)
+    {
+        LogScopeNode? node = null;
+        var properties = new LogProperties();
+        foreach (var scope in scopes)
+        {
+            properties.Reset();
+            properties.AddRange(scope);
+            node = new LogScopeNode(node, properties.AsReader());
+        }
+
+        properties.Dispose();
+        return node;
+    }
+
     public LogScopeNode? Parent { get; }
 
     /// <summary>

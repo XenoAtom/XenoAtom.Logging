@@ -112,8 +112,9 @@ public readonly ref struct LogMessage
     public Exception? Exception => _internalMessage.Attachment as Exception;
 
     /// <summary>
-    /// Gets the full text of <see cref="Exception"/>, or <see langword="null"/>. It is computed once for all writers.
+    /// Gets the full text of the exception, or <see langword="null"/>. It is computed once for all writers.
     /// </summary>
+    /// <remarks>A message that comes from a <see cref="LogRecord"/> has this text but no <see cref="Exception"/>.</remarks>
     public string? ExceptionText => _internalMessage.ExceptionText;
 
     /// <summary>

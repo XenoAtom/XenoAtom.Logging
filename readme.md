@@ -17,6 +17,8 @@ It includes a high-efficiency interpolated logging API, structured properties/sc
   - Typed per-message properties (`LogProperties`), without boxing nor allocation
   - `[LogMethod]` methods, whose parameters become typed properties with the template of the message
   - Scopes (`BeginScope`) that follow asynchronous flows
+- **Binary records**:
+  - `LogRecord` encodes a message to store it or to send it to another process, reads it safely and dispatches it again
 - **Template-driven text formatting (source generation)**:
   - `LogFormatter` base class with shared settings (`LevelFormat`, `TimestampFormat`)
   - Generated template formatters (e.g. `StandardLogFormatter`) and segment kinds for rich sinks

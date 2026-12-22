@@ -7,6 +7,7 @@ doc:
   - {path: log-formatter.md, title: "<i class='bi bi-braces' aria-hidden='true'></i> Log Formatter"}
   - {path: source-generator.md, title: "<i class='bi bi-magic' aria-hidden='true'></i> Source Generator"}
   - {path: messages.md, title: "<i class='bi bi-card-list' aria-hidden='true'></i> Messages, Properties and Scopes"}
+  - {path: records.md, title: "<i class='bi bi-file-binary' aria-hidden='true'></i> Binary Records"}
   - {path: filtering.md, title: "<i class='bi bi-funnel' aria-hidden='true'></i> Filtering"}
   - {path: file-writer.md, title: "<i class='bi bi-file-earmark-text' aria-hidden='true'></i> File Writers"}
   - {path: terminal.md, title: "<i class='bi bi-terminal' aria-hidden='true'></i> Terminal"}

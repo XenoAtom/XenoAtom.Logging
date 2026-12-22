@@ -22,7 +22,9 @@ internal sealed class LogMessageInternal
     private char[]? _textBuffer;
     private int _textLength;
     private LogProperties _properties;
-    private Thread? _thread;
+    private Thread? _thread; // Null for a record
+    private int _recordThreadId;
+    private string? _recordThreadName;
     private string? _exceptionText;
 
     /// <summary>
@@ -67,9 +69,9 @@ internal sealed class LogMessageInternal
 
     public IFormatProvider FormatProvider => CultureInfo.InvariantCulture;
 
-    public int ThreadId => _thread?.ManagedThreadId ?? 0;
+    public int ThreadId => _thread?.ManagedThreadId ?? _recordThreadId;
 
-    public ReadOnlySpan<char> ThreadName => _thread?.Name;
+    public ReadOnlySpan<char> ThreadName => _thread is { } thread ? thread.Name : _recordThreadName;
 
     public ReadOnlySpan<char> Text => _textBuffer.AsSpan(0, _textLength);
 
@@ -138,6 +140,31 @@ internal sealed class LogMessageInternal
     }
 
     /// <summary>
+    /// Makes this message the one of a record, with more properties before those of the record.
+    /// </summary>
+    public void Initialize(LogThreadState thread, Logger logger, LogRecord record, in LogProperties properties)
+    {
+        LoggingThread = thread;
+        NestingDepth = thread.Depth;
+        Logger = logger;
+        Level = record.Level;
+        Timestamp = record.Timestamp;
+        MonotonicTime = record.MonotonicTime;
+        SequenceId = record.SequenceId;
+        Scope = LogScopeNode.Create(record.Scopes);
+        EventId = new LogEventId(record.EventId, LogStringCache.GetString(record.EventName));
+        MessageTemplate = LogStringCache.GetString(record.MessageTemplate);
+        IsMarkup = record.IsMarkup;
+        _recordThreadId = record.ThreadId;
+        _recordThreadName = LogStringCache.GetString(record.ThreadName);
+        _exceptionText = record.ExceptionText.IsEmpty ? null : Encoding.UTF8.GetString(record.ExceptionText);
+        _properties.AddRange(properties);
+        _properties.AddRange(record.Properties);
+        EnsureTextCapacity(DefaultTextCapacity);
+        AppendText(record.Text, alignment: 0);
+    }
+
+    /// <summary>
     /// Clears the content and keeps the buffers.
     /// </summary>
     public void Reset()
@@ -157,6 +184,8 @@ internal sealed class LogMessageInternal
         Scope = null;
         SequenceId = 0;
         _thread = null;
+        _recordThreadId = 0;
+        _recordThreadName = null;
         _exceptionText = null;
         _textLength = 0;
         _properties.Reset();

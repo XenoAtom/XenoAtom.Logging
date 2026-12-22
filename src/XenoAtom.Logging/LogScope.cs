@@ -21,6 +21,8 @@ public readonly ref struct LogScope
     /// </summary>
     public static LogScope Empty => default;
 
+    internal LogScopeNode? Innermost => _node;
+
     /// <summary>
     /// Gets the number of active nested scopes.
     /// </summary>

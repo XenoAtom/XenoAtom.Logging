@@ -55,6 +55,47 @@ public sealed partial class Logger
         return new LogBeginScope(LogScopeContext.Push(properties.AsReader()));
     }
 
+    /// <summary>
+    /// Gives a record, usually received from another process, to the writers of this logger.
+    /// </summary>
+    /// <inheritdoc cref="Dispatch(LogRecord, LogProperties)"/>
+    public bool Dispatch(LogRecord record) => Dispatch(record, default);
+
+    /// <summary>
+    /// Gives a record, usually received from another process, to the writers of this logger.
+    /// </summary>
+    /// <param name="record">The record, which is copied.</param>
+    /// <param name="properties">
+    /// More properties, such as the identity of the sender. They come before those of the record, so that
+    /// <see cref="LogPropertiesReader.TryGetProperty"/> finds them even if the record has a property with the same name.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> if the message was given to the writers; <see langword="false"/> if its level is disabled, if it was
+    /// dropped or if logging is not initialized.
+    /// </returns>
+    /// <remarks>
+    /// The level, the writers and the filters are those of this logger, and the message has its name: the name in the record is
+    /// ignored, as its sender could have written any. The sequence id, the times and the thread are those of the record.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="record"/> was not read by <see cref="LogRecord.Read"/>.</exception>
+    public bool Dispatch(LogRecord record, LogProperties properties)
+    {
+        record.ThrowIfDefault();
+        if (!IsEnabled(record.Level) || State is not { } state)
+        {
+            return false;
+        }
+
+        var thread = LogThreadState.Current;
+        if (!state.Processor.TryRent(thread, record.Level, state.OverflowMode, out var message))
+        {
+            return false;
+        }
+
+        message.Initialize(thread, this, record, in properties);
+        return Submit(message);
+    }
+
     internal void Configure(ComputedLoggerState state)
     {
         Volatile.Write(ref _state, state);
@@ -120,7 +161,8 @@ public sealed partial class Logger
     /// <summary>
     /// Gives a message to the current configuration, which owns it from now on.
     /// </summary>
-    internal void Submit(LogMessageInternal message)
+    /// <returns><see langword="false"/> if logging was shut down.</returns>
+    internal bool Submit(LogMessageInternal message)
     {
         var thread = message.LoggingThread;
         while (State is { } state)
@@ -136,7 +178,7 @@ public sealed partial class Logger
                     state.Generation.Exit(thread, isNested);
                 }
 
-                return;
+                return true;
             }
 
             // The generation was closed after its replacement was published: read the state again
@@ -144,5 +186,6 @@ public sealed partial class Logger
 
         // Logging was shut down while the message was being built
         thread.ReturnMessage(message);
+        return false;
     }
 }

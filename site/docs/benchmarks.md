@@ -145,6 +145,7 @@ Benchmarks are grouped by category:
 - `EnabledGeneratedException`
 - `AsyncEnabledStructured`
 - `AsyncEnabledException`
+- `CoreRecord`: encoding, reading and dispatching of binary records
 - `CoreSync`: log calls of `XenoAtom.Logging` alone, with properties, in a scope and with several writers
 - `CoreThroughput`: 1 and 8 threads that log at the same time, in synchronous mode, in asynchronous mode until the writer received everything, and with a full queue that drops messages
 
