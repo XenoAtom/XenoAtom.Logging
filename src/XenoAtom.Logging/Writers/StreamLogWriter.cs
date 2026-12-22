@@ -137,7 +137,7 @@ public sealed class StreamLogWriter : LogWriter
         lock (_syncObject)
         {
             ThrowIfDisposed();
-            // A single write, so that an entry is never without its end of line
+            // Submit the entry and its end of line together. A stream can still fail after writing only a prefix.
             Stream.Write(entryBytes);
 
             if (AutoFlush)

@@ -40,6 +40,9 @@ behavior. See [Source-generated Logging](source-generator.md).
 
 The text of a date in a property is now in the ISO 8601 format.
 
+`FileLogWriter` opens its file with `FileShare.Read` instead of `ReadWrite`: a second process that logs to the same file gets an
+exception, and does not overwrite the messages of the first one any more. Give each process its own file.
+
 When `FileLogWriter` cannot archive its file, it reports the error and continues to write to the same file. In 1.x, the message was lost.
 With a custom `ArchiveFileNameFormatter`, see the [names that retention recognizes](file-writer.md#rolling-and-retention).
 

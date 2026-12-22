@@ -136,6 +136,33 @@ public class MemoryLogWriterTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(static () => new MemoryLogWriter(1024, 1025));
     }
 
+    [TestMethod]
+    public void Dispatch_BoundsRecursiveReplay()
+    {
+        using var memory = new MemoryLogWriter();
+        Start(memory).Info("record");
+        LogManager.Shutdown();
+        var records = memory.ToArray();
+        using var target = new RecursiveReplayWriter(records);
+
+        Assert.AreEqual(OperationStatus.Done, LogRecord.Read(records, out var record, out _));
+        Assert.IsTrue(target.Dispatch(record));
+        Assert.AreEqual(2, target.Count);
+    }
+
+    [TestMethod]
+    public void ReplayTo_WriterThatLogs_DoesNotReplayNewMessages()
+    {
+        using var memory = new MemoryLogWriter();
+        var logger = Start(memory);
+        logger.Info("original");
+        using var target = new LoggingReplayWriter(logger);
+
+        Assert.AreEqual(1, memory.ReplayTo(target));
+        Assert.AreEqual(2, memory.Count);
+        Assert.AreEqual(1, target.Count);
+    }
+
     private static Logger Start(LogWriter writer)
     {
         LogManager.Initialize(new LogManagerConfig { ThrowOnWriterError = true, RootLogger = { MinimumLevel = LogLevel.Trace, Writers = { writer } } });
@@ -154,5 +181,31 @@ public class MemoryLogWriterTests
         }
 
         return numbers;
+    }
+
+    private sealed class RecursiveReplayWriter(byte[] records) : LogWriter
+    {
+        public int Count { get; private set; }
+
+        protected override void Log(LogMessage logMessage)
+        {
+            // Bound the test itself so an unfixed implementation does not overflow the process stack.
+            if (++Count < 5)
+            {
+                LogRecord.Read(records, out var record, out _);
+                Dispatch(record);
+            }
+        }
+    }
+
+    private sealed class LoggingReplayWriter(Logger logger) : LogWriter
+    {
+        public int Count { get; private set; }
+
+        protected override void Log(LogMessage logMessage)
+        {
+            Count++;
+            logger.Info("during replay");
+        }
     }
 }

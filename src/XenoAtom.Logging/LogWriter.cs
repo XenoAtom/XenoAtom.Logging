@@ -14,8 +14,9 @@ namespace XenoAtom.Logging;
 /// </para>
 /// <para>
 /// In synchronous mode, <see cref="Log"/> and <see cref="Flush()"/> can be called concurrently. In asynchronous mode, a
-/// single thread makes all calls. In both modes, a background thread flushes and disposes the writers that are removed, once
-/// no log call uses them. A writer that throws does not affect the other writers.
+/// single thread calls them, except for direct calls to <see cref="Dispatch"/>. In both modes, a background thread flushes
+/// and disposes the writers that are removed, once no log call uses them. A writer that throws does not affect the other
+/// writers.
 /// </para>
 /// <para>
 /// Configure filters before initialization and avoid mutating filter collections while logging is active.
@@ -96,7 +97,7 @@ public abstract class LogWriter : IDisposable
     /// Gives a record to this writer only, whether logging is initialized or not.
     /// </summary>
     /// <param name="record">The record. The message has the logger name that the record contains.</param>
-    /// <returns><see langword="false"/> if the level or the filters of this writer reject it.</returns>
+    /// <returns><see langword="false"/> if the level, filters or recursion limit reject it.</returns>
     /// <remarks>
     /// Use this method for records that this application stored, for example to show or to convert them. The writer must not be
     /// disposed during the call. An exception of the writer reaches the caller. To give a record to all the writers of a logger, use
@@ -111,6 +112,12 @@ public abstract class LogWriter : IDisposable
             return false;
         }
 
+        var thread = LogThreadState.Current;
+        if (thread.Depth >= LogThreadState.MaxNestingDepth)
+        {
+            return false;
+        }
+
         if (!_areFiltersFrozen)
         {
             FreezeFilters();
@@ -118,7 +125,6 @@ public abstract class LogWriter : IDisposable
 
         var name = LogStringCache.GetString(record.LoggerName);
         var logger = string.IsNullOrWhiteSpace(name) ? LogManager.InternalLogger : LogManager.GetLogger(name);
-        var thread = LogThreadState.Current;
         var message = thread.RentMessage();
         var previousDepth = thread.Depth;
         try

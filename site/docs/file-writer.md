@@ -35,6 +35,9 @@ LogManager.Initialize(config);
 By default, if `logs/app.log` already contains data when the writer starts, it is archived and a fresh
 `logs/app.log` is created. This avoids appending a new application run to the previous run's active log.
 
+Each process needs its own file. With the default `FileShare.Read`, others can read the active log but not write to it: a second
+writer on the same file fails to open it. `FileShare.ReadWrite` allows it, and both processes then overwrite each other.
+
 ## Rolling and retention
 
 ```csharp
@@ -55,9 +58,11 @@ Behavior:
 
 - When the size limit is reached, the current file is archived and a new active file is created.
 - When the rolling interval boundary is crossed (hour/day in UTC), the active file is archived.
+- The clock decides when an interval ends, and not the time of a message: a record of another day does not roll the file.
 - When `RollOnStartup` is enabled (default), existing active-file content is archived during writer construction; startup archive names use the existing file creation timestamp.
 - Archived files are named `app.<yyyy-MM-dd-HH_mm_ss_fff>[.<sequence>].log` using `ArchiveTimestampMode` (`Utc` or `Local`).
-- Retention deletes oldest archives beyond `RetainedFileCountLimit`; the default keeps 31 archives. Set `RetainedFileCountLimit = null` to disable cleanup.
+- Retention deletes oldest archives beyond `RetainedFileCountLimit`; the default keeps 31 archives. Built-in names are ordered
+  by timestamp and numeric sequence, and only valid archive names are considered. Set `RetainedFileCountLimit = null` to disable cleanup.
 - `FlushToDisk = true` forces durable `FileStream.Flush(true)` for crash-critical workloads.
 
 ## Custom archive file names
@@ -93,10 +98,10 @@ Guidelines:
 
 - Return a file **name**, not a path.
 - Keep names in the same directory as the active file.
-- Include `context.Sequence` (or allow suffixing) to avoid collisions in multi-process scenarios.
+- Include `context.Sequence` (or allow suffixing) to avoid archive-name collisions.
 - Start the name with `context.BaseFileName` and a dot, and end it with `context.Extension`: retention deletes the files with such
-  names, sorted by name. Another log in the same directory must not match, as `app.web.log` would for `app.log`. The default names do
-  not have this restriction.
+  names, sorted by name. Another log in the same directory must not match, as `app.web.log` would for `app.log`. Built-in formatters
+  instead match their complete timestamp-and-sequence format.
 
 ## JSON-lines logging
 
@@ -181,8 +186,9 @@ Modes:
 - `Ignore`: drop the failed write.
 - `Retry`: retry, then report the failure like `Throw` when retries are exhausted.
 
-If the file cannot be archived, the writer reports it, continues to write to the same file and tries again after one second: no message is
-lost.
+If the file cannot be archived, the writer reports it, continues to write to the same file and tries again after one second. An
+entry that was only written in part is removed before the next one, or before it is retried. With `StreamLogWriter`, it stays in the
+stream.
 
 ## Operational guidance
 

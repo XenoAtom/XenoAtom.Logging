@@ -130,7 +130,11 @@ public sealed class FileLogWriterOptions
     /// <summary>
     /// Gets or sets the file-sharing mode for the underlying stream.
     /// </summary>
-    public FileShare FileShare { get; set; } = FileShare.ReadWrite;
+    /// <remarks>
+    /// Defaults to <see cref="FileShare.Read"/>. Write sharing allows another process to corrupt the file; each process needs
+    /// its own log file.
+    /// </remarks>
+    public FileShare FileShare { get; set; } = FileShare.Read;
 
     /// <summary>
     /// Gets or sets the file-stream buffer size.

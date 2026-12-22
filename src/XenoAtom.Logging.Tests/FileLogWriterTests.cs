@@ -2,7 +2,10 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
+using System.Buffers;
 using System.Globalization;
+using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using XenoAtom.Logging.Formatters;
 using XenoAtom.Logging.Writers;
@@ -408,23 +411,227 @@ public class FileLogWriterTests
     }
 
     [TestMethod]
-    public void FileLogWriter_OlderMessages_DoNotRollByInterval()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FileLogWriter_DefaultRetention_OnlyDeletesValidArchiveNames(bool explicitFormatter)
+    {
+        string[] otherLogs =
+        [
+            "app.2.log", "app.2026-worker.log", "app.2026-99-99-00_00_00_000.log",
+            "app.2026-01-01-00_00_00_000.web.log"
+        ];
+        foreach (var name in otherLogs)
+        {
+            File.WriteAllText(Path.Combine(_tempDirectory, name), name);
+        }
+
+        var options = new FileLogWriterOptions(Path.Combine(_tempDirectory, "app.log"))
+        {
+            FileSizeLimitBytes = 1,
+            RetainedFileCountLimit = 0,
+            ArchiveFileNameFormatter = explicitFormatter ? FileArchiveFileNameFormatters.Default : null
+        };
+        LogManager.Initialize(CreateConfig(new FileLogWriter(options)));
+        var logger = LogManager.GetLogger("Tests.File.Retention.ValidNames");
+        logger.Info("first");
+        logger.Info("second");
+        LogManager.Shutdown();
+
+        CollectionAssert.AreEquivalent(
+            (string[])["app.log", .. otherLogs],
+            Directory.GetFiles(_tempDirectory).Select(Path.GetFileName).ToArray());
+    }
+
+    [TestMethod]
+    public void FileLogWriter_Retention_WithSameTimestamp_KeepsNewestSequences()
     {
         var filePath = Path.Combine(_tempDirectory, "app.log");
+        var config = CreateConfig(new FileLogWriter(new FileLogWriterOptions(filePath)
+        {
+            FileSizeLimitBytes = 1, RetainedFileCountLimit = 2, AutoFlush = true
+        }));
+        config.TimeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        LogManager.Initialize(config);
+        var logger = LogManager.GetLogger("Tests.File.Retention.Sequences");
+        for (var i = 0; i < 16; i++)
+        {
+            logger.Info($"entry-{i:D2}");
+        }
+
+        LogManager.Shutdown();
+        var retained = Directory.GetFiles(_tempDirectory).SelectMany(File.ReadAllLines).ToArray();
+        Assert.HasCount(3, retained);
+        foreach (var i in new[] { 13, 14, 15 })
+        {
+            Assert.IsTrue(retained.Any(line => line.EndsWith($"entry-{i:D2}", StringComparison.Ordinal)));
+        }
+    }
+
+    [TestMethod]
+    public void FileLogWriter_PartialWrite_RetryDoesNotDuplicatePrefix()
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        using var writer = new FileLogWriter(new FileLogWriterOptions(filePath)
+        {
+            AutoFlush = true, FailureMode = FileLogWriterFailureMode.Retry, RetryDelay = TimeSpan.Zero
+        });
+        var streamField = typeof(FileLogWriter).GetField("_stream", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((FileStream)streamField.GetValue(writer)!).Dispose();
+        using var stream = new PartialWriteFileStream(filePath);
+        streamField.SetValue(writer, stream);
+        LogManager.Initialize(CreateConfig(writer));
+        LogManager.GetLogger("Tests.File.PartialWrite").Info("whole-message");
+        LogManager.Shutdown();
+
+        var content = File.ReadAllText(filePath);
+        Assert.AreEqual(1, content.Split("Tests.File.PartialWrite").Length - 1);
+        Assert.HasCount(1, File.ReadAllLines(filePath));
+        Assert.AreEqual(0, writer.ErrorCount);
+    }
+
+    [TestMethod]
+    public void FileLogWriter_FailedReopen_ReportsIoError_AndRecoversDirectory()
+    {
+        var directory = Path.Combine(_tempDirectory, "logs");
+        var filePath = Path.Combine(directory, "app.log");
+        var errors = new List<LogError>();
+        var writer = new ReopenFailureFileLogWriter(new FileLogWriterOptions(filePath) { FileSizeLimitBytes = 1 });
+        var config = CreateConfig(writer);
+        config.ErrorHandler = errors.Add;
+        LogManager.Initialize(config);
+        var logger = LogManager.GetLogger("Tests.File.Reopen");
+        logger.Info("first");
+        writer.FailNextReopen = true;
+        logger.Info("second");
+        File.Delete(directory);
+        logger.Info("recovered");
+        LogManager.Shutdown();
+
+        Assert.HasCount(1, errors);
+        Assert.IsInstanceOfType<IOException>(errors[0].Exception);
+        Assert.EndsWith("recovered", File.ReadAllLines(filePath).Single());
+    }
+
+    [TestMethod]
+    public void FileLogWriter_RejectsInvalidInterval_BeforeOpeningFile()
+    {
+        var filePath = Path.Combine(_tempDirectory, "invalid.log");
+        try
+        {
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new FileLogWriter(
+                new FileLogWriterOptions(filePath) { RollingInterval = (FileRollingInterval)99 }));
+            using var stream = new FileStream(filePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            // Releases the leaked stream when this regression is run against the unfixed constructor.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+
+    [TestMethod]
+    public void FileLogWriter_DefaultSharing_RejectsASecondWriter()
+    {
+        var filePath = Path.Combine(_tempDirectory, "exclusive.log");
+        using var first = new FileLogWriter(filePath);
+        Assert.ThrowsExactly<IOException>(() =>
+        {
+            using var second = new FileLogWriter(filePath);
+        });
+    }
+
+    [TestMethod]
+    public void FileLogWriter_DefaultSharing_AllowsAReader()
+    {
+        var filePath = Path.Combine(_tempDirectory, "readable.log");
+        using var writer = new FileLogWriter(filePath);
+        using var reader = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        Assert.IsTrue(reader.CanRead);
+    }
+
+    [TestMethod]
+    [DataRow(FileShare.Write)]
+    [DataRow(FileShare.ReadWrite)]
+    public void FileLogWriter_ExplicitWriteSharing_IsAllowed(FileShare sharing)
+    {
+        using var writer = new FileLogWriter(new FileLogWriterOptions(Path.Combine(_tempDirectory, "shared.log"))
+        {
+            FileShare = sharing
+        });
+    }
+
+    [TestMethod]
+    public void FileLogWriter_StartupFailureHandlerThrows_StillClosesFile()
+    {
+        var filePath = Path.Combine(_tempDirectory, "startup.log");
+        File.WriteAllText(filePath, "old");
+        try
+        {
+            Assert.ThrowsExactly<InvalidOperationException>(() => new FileLogWriter(new FileLogWriterOptions(filePath)
+            {
+                FailureMode = FileLogWriterFailureMode.Ignore,
+                ArchiveFileNameFormatter = static _ => throw new IOException("Synthetic archive failure."),
+                FailureHandler = static _ => throw new InvalidOperationException("Synthetic callback failure.")
+            }));
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(-3)]
+    [DataRow(2)]
+    public void FileLogWriter_RecordsOfAnotherDay_DoNotRollByInterval(int days)
+    {
         var now = DateTimeOffset.UtcNow;
-        var timeProvider = new MutableTimeProvider(now);
-        var config = CreateConfig(new FileLogWriter(new FileLogWriterOptions(filePath) { RollingInterval = FileRollingInterval.Daily }));
+        var timeProvider = new MutableTimeProvider(now.AddDays(days));
+        var memory = new MemoryLogWriter();
+        var config = CreateConfig(memory);
         config.TimeProvider = timeProvider;
         LogManager.Initialize(config);
-        var logger = LogManager.GetLogger("Tests.File.OlderMessages");
-        for (var i = 0; i < 6; i++)
+        LogManager.GetLogger("Tests.File.OtherDay").Info("record");
+        LogManager.Shutdown();
+
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        config = CreateConfig(new FileLogWriter(new FileLogWriterOptions(filePath) { RollingInterval = FileRollingInterval.Daily }));
+        config.TimeProvider = new MutableTimeProvider(now);
+        LogManager.Initialize(config);
+        var logger = LogManager.GetLogger("Tests.File.OtherDay");
+        for (var i = 0; i < 3; i++)
         {
-            timeProvider.SetUtcNow(now.AddDays(i % 2 == 0 ? 0 : -3));
+            Assert.AreEqual(OperationStatus.Done, LogRecord.Read(memory.ToArray(), out var record, out _));
+            logger.Dispatch(record);
             logger.Info("message");
         }
 
         LogManager.Shutdown();
         Assert.HasCount(6, File.ReadAllLines(Directory.GetFiles(_tempDirectory).Single()));
+    }
+
+    [TestMethod]
+    public void FileLogWriter_ClockSetBack_RollsOnceAndThenEachDay()
+    {
+        var filePath = Path.Combine(_tempDirectory, "app.log");
+        var now = DateTimeOffset.UtcNow;
+        var timeProvider = new MutableTimeProvider(now.AddYears(10));
+        var config = CreateConfig(new FileLogWriter(new FileLogWriterOptions(filePath) { RollingInterval = FileRollingInterval.Daily }));
+        config.TimeProvider = timeProvider;
+        LogManager.Initialize(config);
+        var logger = LogManager.GetLogger("Tests.File.ClockSetBack");
+        logger.Info("wrong clock");
+        timeProvider.SetUtcNow(now);
+        logger.Info("first day");
+        logger.Info("first day");
+        timeProvider.SetUtcNow(now.AddDays(1));
+        logger.Info("second day");
+
+        LogManager.Shutdown();
+        CollectionAssert.AreEquivalent(new[] { 1, 1, 2 }, Directory.GetFiles(_tempDirectory).Select(static x => File.ReadAllLines(x).Length).ToArray());
     }
 
     [TestMethod]
@@ -760,6 +967,45 @@ public class FileLogWriterTests
             }
 
             base.FlushStream(stream, flushToDisk);
+        }
+    }
+
+    private sealed class PartialWriteFileStream(string filePath)
+        : FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.Read)
+    {
+        private bool _failed;
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (!_failed)
+            {
+                _failed = true;
+                var prefixLength = Encoding.UTF8.GetString(buffer).IndexOf("whole-message", StringComparison.Ordinal);
+                base.Write(buffer[..prefixLength]);
+                base.Flush();
+                throw new IOException("Synthetic disk full after a partial write.");
+            }
+
+            base.Write(buffer);
+        }
+    }
+
+    private sealed class ReopenFailureFileLogWriter(FileLogWriterOptions options) : FileLogWriter(options)
+    {
+        public bool FailNextReopen { get; set; }
+
+        protected override void FlushStream(FileStream stream, bool flushToDisk)
+        {
+            base.FlushStream(stream, flushToDisk);
+            if (FailNextReopen)
+            {
+                FailNextReopen = false;
+                stream.Dispose();
+                File.Delete(FilePath);
+                var directory = Path.GetDirectoryName(FilePath)!;
+                Directory.Delete(directory);
+                File.WriteAllText(directory, "A file temporarily prevents reopening the directory.");
+            }
         }
     }
 }

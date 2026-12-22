@@ -104,6 +104,25 @@ public class AsyncLogWriterTests
     }
 
     [TestMethod]
+    public void BlockMode_WithAnAsyncManager_LosesNothing()
+    {
+        var inner = new TestWriter();
+        var writer = new AsyncLogWriter(inner, new AsyncLogWriterOptions { QueueCapacity = 4, OverflowMode = LoggerOverflowMode.Block });
+        LogManager.InitializeForAsync(new LogManagerConfig
+        {
+            AsyncLogMessageQueueCapacity = 8,
+            OverflowMode = LoggerOverflowMode.Block,
+            ShutdownTimeout = Timeout,
+            RootLogger = { MinimumLevel = LogLevel.Info, Writers = { writer } }
+        });
+        var logger = LogManager.GetLogger("Tests.AsyncWriter.BothBlock");
+        Parallel.For(0, 20_000, _ => logger.Info("text"));
+        Assert.IsTrue(LogManager.Shutdown().IsComplete);
+        Assert.AreEqual(20_000, inner.Count);
+        Assert.AreEqual(0, writer.DroppedMessages);
+    }
+
+    [TestMethod]
     public void LevelsAndFilters_OfTheOtherWriterApply()
     {
         var inner = new TestWriter { MinimumLevel = LogLevel.Info };
@@ -175,6 +194,110 @@ public class AsyncLogWriterTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new AsyncLogWriter(inner, new AsyncLogWriterOptions { ShutdownTimeout = TimeSpan.FromSeconds(-5) }));
     }
 
+    [TestMethod]
+    public void StandaloneDispatch_OverflowProducesAValidNotice()
+    {
+        using var memory = new MemoryLogWriter();
+        Start(isAsync: false, [memory]).Info("record");
+        LogManager.Shutdown();
+        var records = memory.ToArray();
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var inner = new TestWriter { OnLog = _ => { entered.Set(); release.Wait(Timeout); } };
+        using var writer = new AsyncLogWriter(inner, new AsyncLogWriterOptions { QueueCapacity = 1 });
+        try
+        {
+            LogRecord.Read(records, out var record, out _);
+            writer.Dispatch(record);
+            Assert.IsTrue(entered.Wait(Timeout));
+            writer.Dispatch(record);
+            writer.Dispatch(record);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.IsTrue(writer.Flush(Timeout));
+        Assert.AreEqual(1, writer.DroppedMessages);
+        Assert.AreEqual(0, inner.ErrorCount);
+        Assert.AreEqual(3, inner.Count);
+        Assert.IsTrue(inner.Texts.Any(text => text.StartsWith("1 log messages were dropped", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void Dispose_DoesNotDisposeAnActiveWriter()
+    {
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var inner = new TestWriter { OnLog = _ => { entered.Set(); release.Wait(Timeout); } };
+        var writer = new AsyncLogWriter(inner, new AsyncLogWriterOptions { ShutdownTimeout = TimeSpan.FromMilliseconds(20) });
+        var logger = Start(isAsync: false, [writer]);
+        logger.Info("active");
+        Assert.IsTrue(entered.Wait(Timeout));
+        try
+        {
+            writer.Dispose();
+            Assert.AreEqual(0, inner.DisposeCount);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.IsTrue(SpinWait.SpinUntil(() => inner.DisposeCount == 1, Timeout));
+        Assert.AreEqual(1, inner.Count);
+    }
+
+    [TestMethod]
+    public void Dispose_RacingDirectDispatch_DrainsAdmittedMessages()
+    {
+        using var memory = new MemoryLogWriter(256 * 1024, 128 * 1024);
+        Start(isAsync: false, [memory]).Info(new string('x', 64 * 1024));
+        LogManager.Shutdown();
+        var records = memory.ToArray();
+
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var inner = new CountingWriter();
+            using var writer = new AsyncLogWriter(inner, new AsyncLogWriterOptions
+            {
+                QueueCapacity = 2, OverflowMode = LoggerOverflowMode.Block, ShutdownTimeout = Timeout
+            });
+            using var ready = new CountdownEvent(2);
+            using var start = new ManualResetEventSlim(false);
+            var accepted = 0;
+            var producers = Enumerable.Range(0, 2).Select(index => Task.Run(() =>
+            {
+                ready.Signal();
+                start.Wait(Timeout);
+                for (var i = 0; i < 100; i++)
+                {
+                    LogRecord.Read(records, out var record, out _);
+                    try
+                    {
+                        if (writer.Dispatch(record))
+                        {
+                            Interlocked.Increment(ref accepted);
+                        }
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        break;
+                    }
+                }
+            })).ToArray();
+
+            Assert.IsTrue(ready.Wait(Timeout));
+            start.Set();
+            Assert.IsTrue(SpinWait.SpinUntil(() => inner.Count > 0, Timeout));
+            writer.Dispose();
+            Assert.IsTrue(Task.WaitAll(producers, Timeout));
+            Assert.AreEqual(accepted, inner.Count, $"Iteration {iteration}: {writer.QueueLength} messages were left in a stopped queue.");
+            Assert.AreEqual(0, writer.QueueLength);
+        }
+    }
+
     private static Logger Start(bool isAsync, LogWriter[] writers, List<LogError>? errors = null)
     {
         var config = new LogManagerConfig { ShutdownTimeout = Timeout, OverflowMode = LoggerOverflowMode.Drop, RootLogger = { MinimumLevel = LogLevel.Trace } };
@@ -238,5 +361,14 @@ public class AsyncLogWriterTests
         public override void Flush() => Interlocked.Increment(ref _flushCount);
 
         public override void Dispose() => DisposeCount++;
+    }
+
+    private sealed class CountingWriter : LogWriter
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        protected override void Log(LogMessage logMessage) => Interlocked.Increment(ref _count);
     }
 }

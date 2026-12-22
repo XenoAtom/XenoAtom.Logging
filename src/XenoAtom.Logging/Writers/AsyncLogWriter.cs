@@ -28,8 +28,11 @@ public sealed class AsyncLogWriter : LogWriter
     private readonly LogWriter[] _writers;
     private readonly LoggerOverflowMode _overflowMode;
     private readonly TimeSpan _shutdownTimeout;
+    private readonly LogRetirement _retirement;
     private volatile LogMessageProcessor? _processor;
     private int _isDisposed;
+    private int _activeProducers;
+    private int _retirementRequested;
 
     /// <summary>
     /// Creates a writer with the default options.
@@ -59,6 +62,7 @@ public sealed class AsyncLogWriter : LogWriter
 
         Writer = writer;
         _writers = [writer];
+        _retirement = new LogRetirement(null, _writers, isFinal: true);
         _overflowMode = options.OverflowMode;
         _shutdownTimeout = options.ShutdownTimeout;
         _worker = new LogMessageQueueWorker(
@@ -71,7 +75,7 @@ public sealed class AsyncLogWriter : LogWriter
                 options.FlushLevel,
                 options.ShutdownTimeout),
             new LogErrorReporter(() => _processor is { } processor ? processor.Errors.Forward : null),
-            (message, droppedCount) => _processor?.InitializeDropNotice(message, droppedCount));
+            (message, droppedCount) => (_processor ?? StandaloneContext.Processor).InitializeDropNotice(message, droppedCount));
         _worker.SetWriters(_writers, _writers);
         writer.FreezeFilters();
         _worker.Start();
@@ -120,9 +124,8 @@ public sealed class AsyncLogWriter : LogWriter
             return;
         }
 
-        var retirement = new LogRetirement(null, _writers, isFinal: true);
-        _worker.Retire(retirement);
-        _worker.Shutdown(retirement, _shutdownTimeout);
+        TryRetire();
+        _worker.Shutdown(_retirement, _shutdownTimeout);
     }
 
     internal override void Configure(LogMessageProcessor processor)
@@ -143,14 +146,44 @@ public sealed class AsyncLogWriter : LogWriter
     protected override void Log(LogMessage logMessage)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _isDisposed) != 0, this);
-        var source = logMessage.Internal;
-        if (source.Level < Writer.MinimumLevel || !_worker.TryRent(source.NestingDepth, source.Level, _overflowMode, out var message))
+        Interlocked.Increment(ref _activeProducers);
+        try
         {
-            return;
-        }
+            // Dispose may have stopped admission between the first check and the increment.
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _isDisposed) != 0, this);
+            var source = logMessage.Internal;
+            if (source.Level < Writer.MinimumLevel || !_worker.TryRent(source.NestingDepth, source.Level, _overflowMode, out var message))
+            {
+                return;
+            }
 
-        message.Initialize(source);
-        message.Writers = _writers;
-        _worker.Enqueue(message, _overflowMode);
+            message.Initialize(source);
+            message.Writers = _writers;
+            _worker.Enqueue(message, _overflowMode);
+        }
+        finally
+        {
+            if (Interlocked.Decrement(ref _activeProducers) == 0 && Volatile.Read(ref _isDisposed) != 0)
+            {
+                TryRetire();
+            }
+        }
+    }
+
+    private void TryRetire()
+    {
+        // The retirement ticket must include producers still copying a message or waiting for queue space.
+        // Do not hold a lock across Enqueue: a blocking producer must be released by the worker during shutdown.
+        if (Volatile.Read(ref _activeProducers) == 0 && Interlocked.Exchange(ref _retirementRequested, 1) == 0)
+        {
+            _worker.Retire(_retirement);
+        }
+    }
+
+    // Direct Dispatch is also supported before LogManager is initialized. Create this context only if a standalone
+    // queue needs a drop notice, rather than starting a manager or allocating another processor for every writer.
+    private static class StandaloneContext
+    {
+        internal static readonly LogMessageProcessor Processor = new LogMessageSyncProcessor(new LogManagerConfig());
     }
 }

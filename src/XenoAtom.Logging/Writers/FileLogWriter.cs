@@ -40,6 +40,7 @@ public class FileLogWriter : LogWriter
     private readonly bool _flushToDisk;
     private readonly FileArchiveTimestampMode _archiveTimestampMode;
     private readonly Func<FileArchiveFileNameContext, string>? _archiveFileNameFormatter;
+    private readonly string? _archiveTimestampFormat;
     private readonly FileLogWriterFailureMode _failureMode;
     private readonly Action<FileLogWriterFailureContext>? _failureHandler;
     private readonly int _retryCount;
@@ -49,7 +50,11 @@ public class FileLogWriter : LogWriter
     private long _currentFileLength;
     private long _currentIntervalKey;
     private long _nextRollAttempt = long.MinValue;
+    private long _incompleteWritePosition = -1;
+    private string? _lastArchiveBaseName;
+    private long _nextArchiveSequence;
     private bool _disposed;
+    private volatile LogMessageProcessor? _processor; // Null if this writer is not in a configuration
 
     /// <summary>
     /// Initializes a new instance of <see cref="FileLogWriter"/> with default file options.
@@ -71,6 +76,11 @@ public class FileLogWriter : LogWriter
         ArgumentNullException.ThrowIfNull(options.Encoding);
         ArgumentNullException.ThrowIfNull(options.Formatter);
         ArgumentNullException.ThrowIfNull(options.NewLine);
+        if (!Enum.IsDefined(options.RollingInterval) || !Enum.IsDefined(options.ArchiveTimestampMode) || !Enum.IsDefined(options.FailureMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "A file writer option has an undefined enum value.");
+        }
+
         if (options.FileSizeLimitBytes.HasValue && options.FileSizeLimitBytes.Value <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "FileSizeLimitBytes must be greater than zero.");
@@ -118,20 +128,35 @@ public class FileLogWriter : LogWriter
         _flushToDisk = options.FlushToDisk;
         _archiveTimestampMode = options.ArchiveTimestampMode;
         _archiveFileNameFormatter = options.ArchiveFileNameFormatter;
+        _archiveTimestampFormat = _archiveFileNameFormatter is null
+            || _archiveFileNameFormatter == FileArchiveFileNameFormatters.Default
+            || _archiveFileNameFormatter == FileArchiveFileNameFormatters.DateTimeWithMilliseconds
+            ? "yyyy-MM-dd-HH_mm_ss_fff"
+            : _archiveFileNameFormatter == FileArchiveFileNameFormatters.DateTime
+                ? "yyyy-MM-dd-HH_mm_ss"
+                : _archiveFileNameFormatter == FileArchiveFileNameFormatters.Compact ? "yyyyMMddHHmmssfff" : null;
         _failureMode = options.FailureMode;
         _failureHandler = options.FailureHandler;
         _retryCount = options.RetryCount;
         _retryDelay = options.RetryDelay;
 
-        _stream = OpenFileStream();
-        _currentFileLength = _stream.Length;
-        if (options.RollOnStartup && _currentFileLength > 0)
+        try
         {
-            RollOnStartup();
-        }
+            EnsureStream();
+            if (options.RollOnStartup && _currentFileLength > 0)
+            {
+                RollOnStartup();
+            }
 
-        // The content that remains can be of a previous interval
-        _currentIntervalKey = GetIntervalKey(_currentFileLength > 0 ? File.GetLastWriteTimeUtc(_filePath) : DateTime.UtcNow, _rollingInterval);
+            // The content that remains can be of a previous interval
+            _currentIntervalKey = GetIntervalKey(_currentFileLength > 0 ? File.GetLastWriteTimeUtc(_filePath) : DateTime.UtcNow, _rollingInterval);
+        }
+        catch
+        {
+            _stream?.Dispose();
+            _stream = null;
+            throw;
+        }
     }
 
     /// <summary>
@@ -201,6 +226,7 @@ public class FileLogWriter : LogWriter
 
             if (_stream is { } stream)
             {
+                RecoverIncompleteWrite(stream);
                 FlushStream(stream, _flushToDisk);
             }
         }
@@ -224,6 +250,7 @@ public class FileLogWriter : LogWriter
                 _stream = null;
                 try
                 {
+                    RecoverIncompleteWrite(stream);
                     FlushStream(stream, _flushToDisk);
                 }
                 finally
@@ -232,6 +259,12 @@ public class FileLogWriter : LogWriter
                 }
             }
         }
+    }
+
+    internal override void Configure(LogMessageProcessor processor)
+    {
+        base.Configure(processor);
+        _processor = processor;
     }
 
     /// <inheritdoc />
@@ -284,11 +317,16 @@ public class FileLogWriter : LogWriter
 
                     if (!isWritten)
                     {
+                        RecoverIncompleteWrite(_stream!);
                         // A file that cannot be rolled continues to receive messages
                         rollException = RollIfNeeded(entryBytes.Length, timestamp);
+                        // Rolling may have closed the old stream but failed to reopen the active file.
+                        EnsureStream();
 
-                        // A single write, so that an entry is never without its end of line
-                        _stream!.Write(entryBytes);
+                        // A failed Write can have persisted a prefix. Roll it back before any retry or later entry.
+                        _incompleteWritePosition = _stream!.Position;
+                        _stream.Write(entryBytes);
+                        _incompleteWritePosition = -1;
                         _currentFileLength += entryBytes.Length;
                         isWritten = true;
                     }
@@ -357,7 +395,6 @@ public class FileLogWriter : LogWriter
                 return;
             }
 
-            _stream?.Dispose();
             throw;
         }
     }
@@ -371,14 +408,15 @@ public class FileLogWriter : LogWriter
         var intervalKey = GetIntervalKey(timestamp, _rollingInterval);
         if (_currentFileLength == 0)
         {
-            _currentIntervalKey = intervalKey;
+            _currentIntervalKey = GetCurrentIntervalKey();
             return null;
         }
 
-        if (intervalKey < _currentIntervalKey)
+        if (intervalKey != _currentIntervalKey)
         {
-            // This is a message that waited or a record of another day, unless the clock of the system was set back
-            intervalKey = Math.Min(GetIntervalKey(DateTime.UtcNow, _rollingInterval), _currentIntervalKey);
+            // The clock decides, and not the message, which can be a record of another day. The file is rolled once if the clock
+            // was wrong and is set back.
+            intervalKey = GetCurrentIntervalKey();
         }
 
         var isDue = intervalKey != _currentIntervalKey || _currentFileLength + entryLength > _fileSizeLimitBytes;
@@ -399,6 +437,9 @@ public class FileLogWriter : LogWriter
             return exception;
         }
     }
+
+    private long GetCurrentIntervalKey()
+        => _rollingInterval == FileRollingInterval.None ? 0 : GetIntervalKey(_processor?.GetUtcNow().UtcDateTime ?? DateTime.UtcNow, _rollingInterval);
 
     private void RollFile(DateTime timestamp)
     {
@@ -435,11 +476,17 @@ public class FileLogWriter : LogWriter
             _ => throw new ArgumentOutOfRangeException(nameof(_archiveTimestampMode), _archiveTimestampMode, null)
         };
 
-        var sequence = 0L;
+        var baseName = GetArchiveFileName(archiveTimestamp, 0);
+        var sequence = baseName == _lastArchiveBaseName ? _nextArchiveSequence : GetNextArchiveSequence(baseName);
         var attemptedFileNames = new HashSet<string>(StringComparer.Ordinal);
         while (true)
         {
-            var archiveFileName = GetArchiveFileName(archiveTimestamp, sequence);
+            var archiveFileName = sequence == 0 ? baseName : GetArchiveFileName(archiveTimestamp, sequence);
+            if (sequence > 0 && archiveFileName == baseName)
+            {
+                archiveFileName = AppendSequenceSuffix(archiveFileName, sequence);
+            }
+
             if (!attemptedFileNames.Add(archiveFileName))
             {
                 archiveFileName = AppendSequenceSuffix(archiveFileName, sequence);
@@ -454,6 +501,8 @@ public class FileLogWriter : LogWriter
             try
             {
                 File.Move(_filePath, archivePath, overwrite: false);
+                _lastArchiveBaseName = baseName;
+                _nextArchiveSequence = checked(sequence + 1);
                 return true;
             }
             catch (FileNotFoundException)
@@ -467,6 +516,25 @@ public class FileLogWriter : LogWriter
 
             sequence++;
         }
+    }
+
+    private long GetNextArchiveSequence(string baseName)
+    {
+        if (_archiveTimestampFormat is null || !TryReadArchiveName(baseName, out var timestamp, out _))
+        {
+            return 0;
+        }
+
+        var sequence = 0L;
+        foreach (var path in Directory.EnumerateFiles(_directoryPath, $"{_archiveFileNamePrefix}.*{_archiveFileExtension}"))
+        {
+            if (TryReadArchiveName(path, out var otherTimestamp, out var otherSequence) && timestamp == otherTimestamp)
+            {
+                sequence = Math.Max(sequence, checked(otherSequence + 1));
+            }
+        }
+
+        return sequence;
     }
 
     private string GetArchiveFileName(DateTime archiveTimestamp, long sequence)
@@ -510,10 +578,9 @@ public class FileLogWriter : LogWriter
 
         var pattern = $"{_archiveFileNamePrefix}.*{_archiveFileExtension}";
         var files = Directory.GetFiles(_directoryPath, pattern, SearchOption.TopDirectoryOnly);
-        if (_archiveFileNameFormatter is null)
+        if (_archiveTimestampFormat is not null)
         {
-            // The pattern for app.log also matches app.web.log, which is another log
-            files = Array.FindAll(files, IsDefaultArchiveFileName);
+            files = Array.FindAll(files, path => TryReadArchiveName(path, out _, out _));
         }
 
         if (files.Length <= retainedFileCountLimit.Value)
@@ -521,7 +588,7 @@ public class FileLogWriter : LogWriter
             return;
         }
 
-        Array.Sort(files, static (left, right) => string.CompareOrdinal(right, left));
+        Array.Sort(files, CompareArchiveNames);
 
         Exception? firstException = null;
         for (var index = retainedFileCountLimit.Value; index < files.Length; index++)
@@ -542,10 +609,46 @@ public class FileLogWriter : LogWriter
         }
     }
 
-    private bool IsDefaultArchiveFileName(string archivePath)
+    private int CompareArchiveNames(string left, string right)
     {
-        var stamp = Path.GetFileName(archivePath.AsSpan())[(_archiveFileNamePrefix.Length + 1)..];
-        return !stamp.IsEmpty && char.IsAsciiDigit(stamp[0]);
+        if (_archiveTimestampFormat is null)
+        {
+            return string.CompareOrdinal(right, left);
+        }
+
+        TryReadArchiveName(left, out var leftTimestamp, out var leftSequence);
+        TryReadArchiveName(right, out var rightTimestamp, out var rightSequence);
+        var comparison = rightTimestamp.CompareTo(leftTimestamp);
+        return comparison != 0 ? comparison : rightSequence.CompareTo(leftSequence);
+    }
+
+    private bool TryReadArchiveName(string archivePath, out DateTime timestamp, out long sequence)
+    {
+        timestamp = default;
+        sequence = 0;
+        var name = Path.GetFileName(archivePath.AsSpan());
+        var prefixLength = _archiveFileNamePrefix.Length;
+        if (name.Length <= prefixLength + 1 + _archiveFileExtension.Length
+            || !name.StartsWith(_archiveFileNamePrefix, StringComparison.Ordinal)
+            || name[prefixLength] != '.'
+            || !name.EndsWith(_archiveFileExtension, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var stamp = name.Slice(prefixLength + 1, name.Length - prefixLength - 1 - _archiveFileExtension.Length);
+        var separator = stamp.IndexOf('.');
+        if (separator >= 0)
+        {
+            if (!long.TryParse(stamp[(separator + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out sequence) || sequence == 0)
+            {
+                return false;
+            }
+
+            stamp = stamp[..separator];
+        }
+
+        return DateTime.TryParseExact(stamp, _archiveTimestampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out timestamp);
     }
 
     private DateTime GetStartupArchiveTimestamp()
@@ -601,8 +704,24 @@ public class FileLogWriter : LogWriter
             return;
         }
 
+        Directory.CreateDirectory(_directoryPath);
         _stream = OpenFileStream();
         _currentFileLength = _stream.Length;
+    }
+
+    private void RecoverIncompleteWrite(FileStream stream)
+    {
+        if (_incompleteWritePosition < 0)
+        {
+            return;
+        }
+
+        // SetLength also flushes any buffered prefix. If recovery fails, keep the position so no later entry is appended
+        // to an incomplete record. As with rolling, this requires a single writer for the file.
+        stream.SetLength(_incompleteWritePosition);
+        stream.Position = _incompleteWritePosition;
+        _currentFileLength = _incompleteWritePosition;
+        _incompleteWritePosition = -1;
     }
 
     /// <summary>
